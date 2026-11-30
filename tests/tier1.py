@@ -225,12 +225,49 @@ def PdfWork() -> None:
                 f"editors {editors!r}: no editor line, header as before (+28)", f"{f['spans']} {f['height']-srcHeight}")
         os.remove(copy)
 
+    # A rotated first page (shared PDFHelpers; mlo, 2026-11-29): it's made upright -- looking the same -- and gets its header
+    # like any other. (Before, the header's links and logo landed in the wrong place, so FE gave rotated pages no header.)
+    import fitz
+    import shutil
+    import PDFHelpers
+    def Geometry(path: str) -> tuple:
+        doc=fitz.open(path)
+        page=doc[0]
+        band=PDFHelpers._read_extent(doc, page) or 0
+        links=[fitz.Rect(l["from"]) for l in page.get_links()]
+        out=(page.rotation, round(page.rect.width), round(page.rect.height), band, len(links), all(r.y1 <= band+0.5 for r in links))
+        doc.close()
+        return out
     for rotation in (90, 180, 270):
-        copy, problem=FIP.PrepareIssuePdf(Pdf(f"rot{rotation}.pdf", rotation=rotation), row, cd, "Rabanos", mainName="Rabanos")
+        src=Pdf(f"rot{rotation}.pdf", rotation=rotation)
+        w0, h0=(600, 420) if rotation in (90, 270) else (420, 600)      # (The page as displayed)
+        copy, problem=FIP.PrepareIssuePdf(src, row, cd, "Rabanos", mainName="Rabanos")
         f=PdfFacts(copy)
-        R.Check(not f["hasHeader"] and f["metadata"]["title"] == "Rabanos 67" and f"rotated {rotation}" in problem,
-                f"page 1 rotated {rotation}: metadata, but no header, and says why", problem)
+        rot, w, h, band, nlinks, inBand=Geometry(copy)
+        R.Check(problem == "" and f["hasHeader"] and f["header"].startswith("Rabanos 67") and rot == 0 and (w, h) == (w0, h0+band) and nlinks == 2 and inBand
+                and "Test" in f["words"],
+                f"page 1 rotated {rotation}: made upright and given its header, links in the header, the page grown by just the header",
+                f"{problem!r} rot={rot} {w}x{h} band={band} links={nlinks} inBand={inBand} header={f['header'][:30]!r}")
+        FIP.AddPdfPageHeader(copy, *FIP.PDFHeader("Rabanos", "Rabanos 67", "Rabanos", "January 27, 1966"), logo=FIP._g_headerLogo)
+        R.Check(Geometry(copy) == (rot, w, h, band, nlinks, inBand), f"  and re-stamped: just the same", str(Geometry(copy)))
         os.remove(copy)
+
+        # A page stamped while still rotated, by the engine before this fix: re-stamping repairs it
+        legacy=os.path.join(TMP, f"legacy{rotation}.pdf")
+        shutil.copy(src, legacy)
+        realRemoveRotation=fitz.Page.remove_rotation
+        fitz.Page.remove_rotation=lambda self: None       # (The old engine laid the header out on the rotated page)
+        try:
+            FIP.AddPdfPageHeader(legacy, *FIP.PDFHeader("Rabanos", "Rabanos 67", "Rabanos", "January 27, 1966"), logo=FIP._g_headerLogo)
+        finally:
+            fitz.Page.remove_rotation=realRemoveRotation
+        before=Geometry(legacy)
+        FIP.AddPdfPageHeader(legacy, *FIP.PDFHeader("Rabanos", "Rabanos 67", "Rabanos", "January 27, 1966"), logo=FIP._g_headerLogo)
+        rot, w, h, band, nlinks, inBand=Geometry(legacy)
+        R.Check(before[0] == rotation and rot == 0 and (w, h) == (w0, h0+band) and nlinks == 2 and inBand,
+                f"  a page stamped the old way while rotated {rotation}: re-stamped upright, its old links gone, nothing cut off",
+                f"old: {before}  now: rot={rot} {w}x{h} band={band} links={nlinks} inBand={inBand}")
+        os.remove(legacy)
 
 
 def Deltas() -> None:
@@ -342,7 +379,8 @@ def Uploads() -> None:
     AddRow(w, "t_rot.pdf", Pdf("t_rot.pdf", rotation=90), "Apollo 99")
     Upload(w)
     f=ServerPdf(f"/{T}/Apollo/t_rot.pdf")
-    R.Check(not f["hasHeader"] and f["rotation"] == 90 and Dialogs.Messages and "rotated 90" in Dialogs.Messages[-1], "page 1 rotated: no header, and says why")
+    R.Check(f["hasHeader"] and f["rotation"] == 0 and f["header"].startswith("Apollo 99") and not (Dialogs.Messages and "without their page header" in Dialogs.Messages[-1]),
+            "page 1 rotated: uploaded upright, with its header (was: no header)", f"{f['rotation']} {f['header'][:30]!r} {Dialogs.Messages[-1:]}")
 
     R.Section("A file's upload shows its progress (Edie, 2026-11-20: the bar sat still for a whole big upload)")
     shown=[]
@@ -487,21 +525,26 @@ def HeaderVersions() -> None:
     R.Check(Dialogs.Questions and f"{n} of the {n} PDFs" in Dialogs.Questions[0] and not w.NeedsSaving(),
             "bump PDF_HEADER_VERSION: they're all stale again (and No does nothing)", str(Dialogs.Questions))
 
-    # A PDF which gets no header (here, a rotated first page) isn't up to date, and holds its page back
-    rot=AddRow(w, "t_vrot.pdf", Pdf("t_vrot.pdf", rotation=90), "Apollo 92")
-    Upload(w)
-    R.Check(rot.HeaderVersion == 0 and "<!--hv=" not in RowHtml(Page("Apollo"), "t_vrot.pdf") and w.CFL.DonePdfVersion == 0,
+    # A PDF which gets no header (here, it fails) isn't up to date, and holds its page back -- until it's brought up to date
+    real=FIP.AddPdfPageHeader
+    FIP.AddPdfPageHeader=lambda *a, **k: (_ for _ in ()).throw(RuntimeError("simulated"))
+    try:
+        failed=AddRow(w, "t_vfail.pdf", Pdf("t_vfail.pdf"), "Apollo 92")
+        Upload(w)
+    finally:
+        FIP.AddPdfPageHeader=real
+    R.Check(failed.HeaderVersion == 0 and "<!--hv=" not in RowHtml(Page("Apollo"), "t_vfail.pdf") and w.CFL.DonePdfVersion == 0,
             "a PDF uploaded without its header has no version, and the page isn't up to date", w.CFL.DonePdfVersion)
     Dialogs.Clear()
     w.OnPopupBringPageUpToDate(None)
-    R.Check(rot.HeaderVersion == 0 and Dialogs.Messages and "rotated 90" in Dialogs.Messages[-1], "Bring Page Up to Date can't give it one either, and says why",
-            str(Dialogs.Messages[-1:]))
+    Upload(w)
+    R.Check(failed.HeaderVersion == current and ServerPdf(f"/{T}/Apollo/t_vfail.pdf")["hasHeader"] and w.CFL.DonePdfVersion == current,
+            "Bring Page Up to Date gives it its header; uploaded, the page is up to date", w.CFL.DonePdfVersion)
     cfl=w.CFL
     w.Destroy()
 
     # The Classic list carries each fanzine's 'done' version
     m=FE.FanzinesEditorWindow(None)
-    cfl.DonePdfVersion=current      # (As if the rotated PDF had been dealt with)
     m.MergeCFLIntoList(cfl)
     Dialogs.Clear()
     m.OnUploadPressed(None)

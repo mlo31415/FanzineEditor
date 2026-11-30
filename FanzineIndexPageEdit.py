@@ -4363,21 +4363,6 @@ def PrepareIssuePdf(pdfPathFilename: str, row: FanzineIndexPageTableRow, colName
     if copyfilepath == "":
         return "", ""
 
-    # The header code doesn't yet place things correctly on a rotated page: it puts the links (and, upside down, the logo)
-    # in the wrong place, and when replacing a header it paints over part of the scan. So until it does, a PDF whose first
-    # page is rotated gets its metadata but no header.
-    try:
-        import fitz
-        doc=fitz.open(copyfilepath)
-        rotation=doc[0].rotation if doc.page_count > 0 else 0
-        doc.close()
-    except Exception as e:
-        LogError(f"PrepareIssuePdf: could not read the first page's rotation of {pdfPathFilename}: {type(e).__name__}: {e}")
-        return copyfilepath, "its first page could not be checked"
-    if rotation % 360 != 0:
-        Log(f"PrepareIssuePdf: {pdfPathFilename}'s first page is rotated {rotation} degrees, so it gets no header")
-        return copyfilepath, f"its first page is rotated {rotation}°, which headers don't handle yet"
-
     fmt, items=PDFHeader("" if IsCollection(fanzineType) else mainName, row.Cells[colNames.index("Display Text")], serverDir, DateFmt(row, colNames))
     eds=PDFEditors(row, colNames, editors)
     try:
