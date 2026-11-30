@@ -2958,14 +2958,21 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
 
     # The main window's Bring Up to Date, for this fanzine (whose window is never shown): re-do its PDFs whose header version
     # is below PDF_HEADER_VERSION, then re-write its page if that changed any of their versions, or if the page was written in
-    # an earlier format than FIP_FORMAT_VERSION (fipVersion, from the Classic list). Nothing on the page has changed, so it
-    # keeps its Updated date. ctl is the walk's progress window (BringUpToDateProgress); after each PDF, the walk stops if the
-    # user has asked it to. Sets self.CFL to the fanzine's entry for the Classic list, recording how far up to date it now is
-    # (None if the page couldn't be re-written). Returns what went wrong, if anything.
-    def BringUpToDate(self, ctl, fipVersion: int) -> list[str]:
+    # an earlier format than FIP_FORMAT_VERSION. Nothing on the page has changed, so it keeps its Updated date. entry is the
+    # fanzine's entry on the Classic list. ctl is the walk's progress window (BringUpToDateProgress); after each PDF, the walk
+    # stops if the user has asked it to. Sets self.CFL to the fanzine's entry for the Classic list, recording how far up to
+    # date it now is (None if the page couldn't be re-written). Returns what went wrong, if anything.
+    # A PDF which can't be brought up to date however often it's tried (it isn't on the server, isn't a readable PDF, or
+    # can't take a header) stays below PDF_HEADER_VERSION. So that later runs don't try them all again, once every one of the
+    # PDFs has been tried under this version with no failure which trying again might fix, the list records that
+    # (TriedPdfVersion), and later runs leave the fanzine's PDFs alone until PDF_HEADER_VERSION goes up.
+    def BringUpToDate(self, ctl, entry: ClassicFanzinesLine) -> list[str]:
         problems: list[str]=[]
         stale=[r for r in self.Datasource.Rows if self.RowServerFilename(r).lower().endswith(".pdf") and r.HeaderVersion < PDF_HEADER_VERSION]
+        if entry.TriedPdfVersion >= PDF_HEADER_VERSION:
+            stale=[]        # (All tried already: what's left can't be done)
         versionsBefore=[r.HeaderVersion for r in stale]
+        triedAll=True       # Every stale PDF tried, with no failure which might go away if tried again
         for i, r in enumerate(stale):
             ctl.SetPdfsRemaining(len(stale)-i)
             fname=self.RowServerFilename(r)
@@ -2975,6 +2982,8 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
             if why != "":
                 Log(f"BringUpToDate: {why}", isError=True)
                 problems.append(f"{self.ServerDir}: {why}")
+                if not self.RestampFailureIsPermanent:
+                    triedAll=False
             else:
                 r.HeaderVersion=PDF_HEADER_VERSION if len(headerProblems) == 0 else 0
                 problems.extend(f"{self.ServerDir}: {x}" for x in headerProblems)
@@ -2982,11 +2991,12 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
                                                                  f"{Tagit('RootDir', self.RootDir)}", Flush=True)
                 ctl.LogItem(f"    {fname}"+("" if len(headerProblems) == 0 else " (metadata only: its header couldn't be added)"))
             if ctl.Checkpoint():
+                triedAll=triedAll and i == len(stale)-1     # (Stopped with PDFs not yet tried)
                 break
         ctl.SetPdfsRemaining(0)
 
         rewritten=False
-        if [r.HeaderVersion for r in stale] != versionsBefore or fipVersion < FIP_FORMAT_VERSION:
+        if [r.HeaderVersion for r in stale] != versionsBefore or entry.DoneFipVersion < FIP_FORMAT_VERSION:
             ctl.Update(f"Uploading {self.ServerDir}'s page")
             if not FTP().BackupServerFile(f"/{self.RootDir}/{self.ServerDir}/index.html"):
                 problems.append(f"{self.ServerDir}: its page could not be backed up, so it wasn't re-written ({FTP().LastMessage})")
@@ -3002,7 +3012,9 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
 
         cfl=CFLFromPage(self.Datasource, self.ServerDir)
         cfl._updated=None       # (The fanzine hasn't changed: the Classic list keeps its own Updated date)
-        cfl.DoneFipVersion=FIP_FORMAT_VERSION if rewritten else fipVersion
+        cfl.DoneFipVersion=FIP_FORMAT_VERSION if rewritten else entry.DoneFipVersion
+        if cfl.DonePdfVersion < PDF_HEADER_VERSION:     # (Once they're all up to date there's nothing to record)
+            cfl.TriedPdfVersion=PDF_HEADER_VERSION if triedAll else entry.TriedPdfVersion
         self.CFL=cfl
         return problems
 
@@ -3022,10 +3034,13 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
     # changed. Returns "" on success, else what went wrong. A header which couldn't be added goes into headerProblems.
     def RestampPdfOnServer(self, row: FanzineIndexPageTableRow, fname: str, target: FanzineIndexPageWindow, targetDir: str, newname: str,
                            headerProblems: list[str]) -> str:
+        # Set when it fails in a way which trying again won't fix (the file isn't there, or isn't a readable PDF)
+        self.RestampFailureIsPermanent=False
         realRoot=Settings().Get("Root directory", "fanzines")
         getDir=f"/{self.RootDir}/{self.ServerDir}"
         if not FTP().FileExists(f"{getDir}/{fname}"):
-            if self.RootDir.lower() == realRoot.lower():
+            if self.RootDir.lower() == realRoot.lower() or not FTP().FileExists(f"/{realRoot}/{self.ServerDir}/{fname}"):
+                self.RestampFailureIsPermanent=True
                 return f"{fname} is not on the server"
             getDir=f"/{realRoot}/{self.ServerDir}"
         fd, localpath=tempfile.mkstemp(suffix=".pdf")
@@ -3038,6 +3053,7 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
             if copyfilepath == "":
                 if PdfLibraryMissing():
                     return f"{fname} could not be prepared: {PdfLibraryMissingMessage}"
+                self.RestampFailureIsPermanent=True
                 return f"{fname} could not be read as a PDF (the log has the details)"
             if headerProblem != "":
                 headerProblems.append(f"{newname} ({headerProblem})")

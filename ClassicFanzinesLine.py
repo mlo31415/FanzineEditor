@@ -112,6 +112,10 @@ class ClassicFanzinesLine:
         # The page format version (FanzineIndexPageEdit.FIP_FORMAT_VERSION) the fanzine's page was last written in; 0 if
         # unknown. Kept on the Classic list as a hidden <!-- fanac-donefip N -->.
         self.DoneFipVersion: int=0
+        # The PDF header version under which Bring Up to Date has tried every one of the fanzine's PDFs not yet at it, leaving
+        # only ones which can't be done (missing, unreadable, or unable to take a header); 0 if not. Kept on the Classic list
+        # as a hidden <!-- fanac-triedpdf N -->.
+        self.TriedPdfVersion: int=0
 
         # Initialize from another CFL by deep copying
         if isinstance(cfl, ClassicFanzinesLine):
@@ -143,7 +147,8 @@ class ClassicFanzinesLine:
             self._updated == other._updated and \
             self._created == other._created and \
             self.DonePdfVersion == other.DonePdfVersion and \
-            self.DoneFipVersion == other.DoneFipVersion
+            self.DoneFipVersion == other.DoneFipVersion and \
+            self.TriedPdfVersion == other.TriedPdfVersion
 
 
     def __hash__(self) -> int:
@@ -161,7 +166,8 @@ class ClassicFanzinesLine:
             hash(self._created) + \
             hash(self._updated) + \
             hash(self.DonePdfVersion) + \
-            hash(self.DoneFipVersion)
+            hash(self.DoneFipVersion) + \
+            hash(self.TriedPdfVersion)
 
 
     # Do a deep copy from old to new
@@ -186,6 +192,7 @@ class ClassicFanzinesLine:
         new._updated=old._updated
         new.DonePdfVersion=old.DonePdfVersion
         new.DoneFipVersion=old.DoneFipVersion
+        new.TriedPdfVersion=old.TriedPdfVersion
         return new
 
 

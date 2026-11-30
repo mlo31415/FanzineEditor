@@ -387,6 +387,7 @@ def GetClassicFanzinesList() -> list[ClassicFanzinesLine]|None:
 
             cfl.DonePdfVersion=Int0(ExtractInvisibleTextInsideFanacComment(row[6], "donepdf"))
             cfl.DoneFipVersion=Int0(ExtractInvisibleTextInsideFanacComment(row[6], "donefip"))
+            cfl.TriedPdfVersion=Int0(ExtractInvisibleTextInsideFanacComment(row[6], "triedpdf"))
 
         if cfl.Updated is None: # Look for an invisible Updated flag somewhere in the row
             cfl.Updated=ClassicFanzinesDate(ExtractInvisibleTextInsideFanacComment(str(row), "updated"))
@@ -492,6 +493,9 @@ def PutClassicFanzineList(fanzinesList: list[ClassicFanzinesLine], rootDir: str)
         # ...and the format version its page was last written in
         if fanzine.DoneFipVersion > 0:
             row+=f'<!-- fanac-donefip {fanzine.DoneFipVersion} -->\n'
+        # ...and, if its PDFs aren't all up to date, the version under which Bring Up to Date has tried all the rest
+        if fanzine.TriedPdfVersion > 0:
+            row+=f'<!-- fanac-triedpdf {fanzine.TriedPdfVersion} -->\n'
 
         row+=f'</TD></TR>\n'
         insert+=row
@@ -962,9 +966,14 @@ class FanzinesEditorWindow(FanzinesGridGen):
     # window which can pause or stop it once the file in progress is done. The list goes up at the end, recording it all.
     @GuardReentry
     def OnBringUpToDateClicked(self, event):
-        stale=[c for c in self._fanzinesList if c.DonePdfVersion < PDF_HEADER_VERSION or c.DoneFipVersion < FIP_FORMAT_VERSION]
+        # (A fanzine whose PDFs have all been tried under this version, leaving only ones which can't be done, isn't tried again)
+        stale=[c for c in self._fanzinesList if (c.DonePdfVersion < PDF_HEADER_VERSION and c.TriedPdfVersion < PDF_HEADER_VERSION)
+               or c.DoneFipVersion < FIP_FORMAT_VERSION]
         if len(stale) == 0:
-            wx.MessageBox(f"All {len(self._fanzinesList)} fanzines are up to date.", "Bring Up to Date", parent=self)
+            hopeless=sum(1 for c in self._fanzinesList if c.DonePdfVersion < PDF_HEADER_VERSION)
+            wx.MessageBox(f"All {len(self._fanzinesList)} fanzines are up to date"+
+                          (f", except for {Pluralize(hopeless, 'fanzine')} with PDFs which an earlier run found couldn't be brought "
+                           f"up to date (Bring Page Up to Date on its page tries them again)." if hopeless else "."), "Bring Up to Date", parent=self)
             return
         with wx.MessageDialog(self, f"{len(stale)} of the {len(self._fanzinesList)} fanzines are not up to date. Bring them up to date "
                                     f"now?\n\nFor each one, every PDF whose header isn't up to date is downloaded, re-done and uploaded again, "
@@ -994,7 +1003,7 @@ class FanzinesEditorWindow(FanzinesGridGen):
                         if fipw.failure:
                             problems.append(f"{entry.ServerDir}: its page could not be read")
                             continue
-                        problems.extend(fipw.BringUpToDate(ctl, entry.DoneFipVersion))
+                        problems.extend(fipw.BringUpToDate(ctl, entry))
                         if fipw.CFL is not None:
                             self.MergeCFLIntoList(fipw.CFL)
                             if fipw.CFL.DonePdfVersion >= PDF_HEADER_VERSION and fipw.CFL.DoneFipVersion >= FIP_FORMAT_VERSION:

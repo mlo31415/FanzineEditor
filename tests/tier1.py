@@ -668,6 +668,45 @@ def BringEverythingUpToDate() -> None:
                 f"{ {d: back[d].DonePdfVersion for d in FIXTURE_DIRS} } {Dialogs.Messages[-1:]}")
         m.Destroy()
 
+        # PDFs which can't be done however often they're tried (missing, not a PDF) aren't tried again on later runs;
+        # one which failed in a way that might go away (an upload) is
+        S=FreshServer()
+        dirs=list(FIXTURE_DIRS)
+        pdfsOf={d: sorted(set(re.findall(r'href="([^"/:#?]+\.pdf)"', S.GetText(f"/fanzines/{d}/index.html"), flags=re.IGNORECASE))) for d in dirs}
+        gone, junk, flaky=dirs[0], dirs[1], dirs[2]
+        del S.Files[f"/fanzines/{gone}/{pdfsOf[gone][0]}"]
+        S.Put(f"/fanzines/{junk}/{pdfsOf[junk][0]}", "this is not a PDF")
+        S.Fail("stor", lambda p: p.endswith(f"/{flaky}/{pdfsOf[flaky][0]}"))
+        m=FE.FanzinesEditorWindow(None)
+        restamped.clear()
+        Run(m)
+        back={c.ServerDir: c for c in FE.GetClassicFanzinesList()}
+        R.Check(back[gone].TriedPdfVersion == pdfV and back[junk].TriedPdfVersion == pdfV and back[flaky].TriedPdfVersion == 0
+                and all(back[d].DonePdfVersion == 0 and back[d].DoneFipVersion == fipV for d in dirs),
+                "a missing PDF and one that isn't a PDF: the list records their fanzines' PDFs as all tried; an upload failure doesn't",
+                str({d: (back[d].DonePdfVersion, back[d].TriedPdfVersion) for d in dirs}))
+        restamped.clear()
+        Run(m)
+        R.Check(restamped == [f"{flaky}/{pdfsOf[flaky][0]}"], "run again: only the one that might work now is tried again", str(restamped))
+        S.ClearFailures()
+        restamped.clear()
+        Run(m)
+        back={c.ServerDir: c for c in FE.GetClassicFanzinesList()}
+        R.Check(restamped == [f"{flaky}/{pdfsOf[flaky][0]}"] and back[flaky].DonePdfVersion == pdfV and back[flaky].TriedPdfVersion == 0,
+                "and once it works, that fanzine is up to date", str({d: (back[d].DonePdfVersion, back[d].TriedPdfVersion) for d in dirs}))
+        restamped.clear()
+        Run(m)
+        R.Check(not restamped and not Dialogs.Questions and Dialogs.Messages and "except for 2 fanzines with PDFs which an earlier run found" in Dialogs.Messages[-1],
+                "then nothing is left to try, and it says which are left over", str(Dialogs.Messages[-1:]))
+        FIP.PDF_HEADER_VERSION=FE.PDF_HEADER_VERSION=pdfV+1      # A new header: everything is tried again
+        try:
+            restamped.clear()
+            Run(m)
+            R.Check(len(restamped) == sum(len(pdfsOf[d]) for d in dirs), "bump PDF_HEADER_VERSION: every PDF is tried again", f"{len(restamped)}")
+        finally:
+            FIP.PDF_HEADER_VERSION=FE.PDF_HEADER_VERSION=pdfV
+        m.Destroy()
+
         # An ordinary upload of a page records that it's in the current format
         w=OpenPage("Apollo")
         Upload(w)
