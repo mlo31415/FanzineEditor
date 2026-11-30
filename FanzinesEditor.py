@@ -986,8 +986,11 @@ class FanzinesEditorWindow(FanzinesGridGen):
                         break
                     ctl.Update(f"Reading {entry.ServerDir}")
                     ctl.LogItem(entry.ServerDir)
-                    fipw=FanzineIndexPageWindow(None, serverDir=entry.ServerDir)
+                    # A fanzine which goes wrong in an unexpected way (e.g. a garbled page can make the parser raise rather than
+                    # fail) is reported and skipped, so it can't stop the run before the list is uploaded
+                    fipw=None
                     try:
+                        fipw=FanzineIndexPageWindow(None, serverDir=entry.ServerDir)
                         if fipw.failure:
                             problems.append(f"{entry.ServerDir}: its page could not be read")
                             continue
@@ -996,8 +999,14 @@ class FanzinesEditorWindow(FanzinesGridGen):
                             self.MergeCFLIntoList(fipw.CFL)
                             if fipw.CFL.DonePdfVersion >= PDF_HEADER_VERSION and fipw.CFL.DoneFipVersion >= FIP_FORMAT_VERSION:
                                 brought+=1
+                    except Exception as e:
+                        import traceback
+                        LogError(f"OnBringUpToDateClicked: {entry.ServerDir}: {type(e).__name__}: {e}\n{traceback.format_exc()}")
+                        problems.append(f"{entry.ServerDir}: it was skipped because of an unexpected error ({type(e).__name__}: {e})")
+                        ctl.LogItem(f"    skipped: unexpected error ({type(e).__name__})")
                     finally:
-                        fipw.Destroy()
+                        if fipw is not None:
+                            fipw.Destroy()
             stopped=ctl.QuitRequested
         finally:
             ctl.Destroy()

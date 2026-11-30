@@ -647,6 +647,27 @@ def BringEverythingUpToDate() -> None:
                 "started again: carries on with the rest, re-doing none of them", f"{len(first)}+{len(restamped)} of {sum(pdfCount.values())}")
         m.Destroy()
 
+        # A page which makes the reader raise is reported and skipped: the rest are done and the list is uploaded
+        FreshServer()
+        m=FE.FanzinesEditorWindow(None)
+        bad=list(FIXTURE_DIRS)[0]
+        realGet=FIP.FanzineIndexPage.GetFanzineIndexPage
+        def RaisingGet(self, serverDir, *a, **k):
+            if serverDir == bad:
+                raise ValueError("garbled page")
+            return realGet(self, serverDir, *a, **k)
+        FIP.FanzineIndexPage.GetFanzineIndexPage=RaisingGet
+        try:
+            Run(m)
+        finally:
+            FIP.FanzineIndexPage.GetFanzineIndexPage=realGet
+        back={c.ServerDir: c for c in FE.GetClassicFanzinesList()}
+        R.Check(back[bad].DonePdfVersion == 0 and all(back[d].DonePdfVersion == pdfV and back[d].DoneFipVersion == fipV for d in FIXTURE_DIRS if d != bad)
+                and not m.NeedsSaving() and Dialogs.Messages and f"{bad}: it was skipped because of an unexpected error" in Dialogs.Messages[-1],
+                "a page whose reading raises: skipped and reported; the rest are done, and the list is uploaded",
+                f"{ {d: back[d].DonePdfVersion for d in FIXTURE_DIRS} } {Dialogs.Messages[-1:]}")
+        m.Destroy()
+
         # An ordinary upload of a page records that it's in the current format
         w=OpenPage("Apollo")
         Upload(w)
