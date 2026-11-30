@@ -106,6 +106,9 @@ class ClassicFanzinesLine:
         self._updated: ClassicFanzinesDate|None=None
         self.DuplicateCopy=False
         self._flag=""
+        # The PDF header version (FanzineIndexPageEdit.PDF_HEADER_VERSION) all the fanzine's PDFs had reached when its page was
+        # last uploaded; 0 if unknown. Kept on the Classic list as a hidden <!-- fanac-donepdf N -->.
+        self.DonePdfVersion: int=0
 
         # Initialize from another CFL by deep copying
         if isinstance(cfl, ClassicFanzinesLine):
@@ -135,7 +138,8 @@ class ClassicFanzinesLine:
             self._complete == other._complete and \
             self._betterScanNeeded == other._betterScanNeeded  and \
             self._updated == other._updated and \
-            self._created == other._created
+            self._created == other._created and \
+            self.DonePdfVersion == other.DonePdfVersion
 
 
     def __hash__(self) -> int:
@@ -151,7 +155,8 @@ class ClassicFanzinesLine:
             hash(self._complete) + \
             hash(self._betterScanNeeded) + \
             hash(self._created) + \
-            hash(self._updated)
+            hash(self._updated) + \
+            hash(self.DonePdfVersion)
 
 
     # Do a deep copy from old to new
@@ -174,6 +179,7 @@ class ClassicFanzinesLine:
         new._betterScanNeeded=old._betterScanNeeded
         new._created=old._created
         new._updated=old._updated
+        new.DonePdfVersion=old.DonePdfVersion
         return new
 
 

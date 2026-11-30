@@ -53,6 +53,12 @@ from FanzineDateTime import MonthNameToInt
 # here as raw image bytes; None means no logo (the file is missing or unreadable), and the headers are stamped without one.
 _g_headerLogo: bytes|None=None
 
+# The version of the PDF page header and metadata spec. Each PDF's row records the version it was last stamped under
+# (FanzineIndexPageTableRow.HeaderVersion), and each fanzine's entry on the Classic list the version all its PDFs have
+# reached (ClassicFanzinesLine.DonePdfVersion). Bump this when the header or metadata changes enough that the PDFs already
+# on fanac.org should be re-done: Bring Page Up to Date then re-does exactly those whose version is lower.
+PDF_HEADER_VERSION=1
+
 def SetHeaderLogo(data: bytes|None) -> None:
     global _g_headerLogo
     _g_headerLogo=data
@@ -1355,6 +1361,8 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
                 Log("All uploads succeeded.")
                 FTPLog().AppendItemVerb("upload FIP succeeded", f"{Tagit("RootDir", self.RootDir)} {Tagit("ServerDir", self.ServerDir)}", Flush=True)
 
+                # The Classic list records how far up to date the page's PDFs now are
+                cfl.DonePdfVersion=self.Datasource.PdfsDoneVersion()
                 self.CFL=cfl
 
                 # A change of type to or from Collection decides whether the fanzine's name is in its PDFs' headers and
@@ -1473,6 +1481,8 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
         if isPdf:
             # If this is a PDF, then we created a temporary file when adding the metadata. Delete it now.
             os.remove(copyfilepath)
+            # The file now on the server is this one: it's at the current header version if it got its header
+            row.HeaderVersion=PDF_HEADER_VERSION if headerProblem == "" else 0
         return True
 
 
@@ -2215,6 +2225,10 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
         if self.RowServerFilename(self.Datasource.Rows[self._dataGrid.clickedRow]).lower().endswith(".pdf"):
             Enable("Regenerate PDF Header")
 
+        # The whole page's PDFs can be brought up to date once the page is on the server
+        if not self.CreatingNewFanzineSeries:
+            Enable("Bring Page Up to Date")
+
         if not isGridCellClick:
             Enable("Sort on Selected Column") # It's a label click, so sorting on the column is always OK
 
@@ -2793,17 +2807,53 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
                           "Upload this page first, then regenerate their headers.", "Regenerate PDF Header", parent=self)
             return
 
+        self.RestampRowsAndReport(rows, "Regenerate PDF Header")
+
+
+    # Re-do the metadata and page header of every one of this fanzine's PDFs whose header version is below PDF_HEADER_VERSION,
+    # leaving the rest alone. Uploading the page afterwards records their versions, and with them the fanzine's on the Classic list.
+    def OnPopupBringPageUpToDate(self, event):
+        self.wxGrid.SaveEditControlValue()
+        pdfRows=[r for r in self.Datasource.Rows if self.RowServerFilename(r).lower().endswith(".pdf")]
+        stale=[r for r in pdfRows if r.HeaderVersion < PDF_HEADER_VERSION]
+        if len(stale) == 0:
+            wx.MessageBox(f"The {Pluralize(len(pdfRows), 'PDF')} on this page {'is' if len(pdfRows) == 1 else 'are'} already up to date.",
+                          "Bring Page Up to Date", parent=self)
+            return
+
+        # A row with changes not yet uploaded doesn't match its file on the server (which may not even be there yet)
+        pendingIds={id(delta.Row) for delta in self.deltaTracker.Deltas if delta.Row is not None}
+        if any(id(r) in pendingIds for r in stale):
+            wx.MessageBox("Some of this page's PDFs have changes which have not yet been uploaded. "
+                          "Upload this page first, then bring it up to date.", "Bring Page Up to Date", parent=self)
+            return
+
+        with wx.MessageDialog(self, f"{len(stale)} of the {Pluralize(len(pdfRows), 'PDF')} on this page {'is' if len(stale) == 1 else 'are'} not up to date. "
+                                    f"Re-do {'its' if len(stale) == 1 else 'their'} metadata and page header now?\n\n"
+                                    f"Each one is downloaded, updated and uploaded again, so this may take a while.",
+                              "Bring Page Up to Date", wx.YES_NO|wx.ICON_QUESTION) as dlg:
+            if dlg.ShowModal() != wx.ID_YES:
+                return
+        self.RestampRowsAndReport(stale, "Bring Page Up to Date")
+
+
+    # Re-do the metadata and page header of these rows' PDFs (this fanzine's own, already on the server), recording each one's
+    # header version, then say how it went
+    def RestampRowsAndReport(self, rows: list[FanzineIndexPageTableRow], title: str) -> None:
+        versionsBefore=[r.HeaderVersion for r in rows]
         failures: list[str]=[]
         headerProblems: list[str]=[]
         with ModalDialogManager(ProgressMessage2, "Regenerating PDF headers", parent=self) as pm:
-            for r in rows:
+            for i, r in enumerate(rows):
                 fname=self.RowServerFilename(r)
-                pm.Update(f"Regenerating the metadata and header of {fname}")
+                pm.Update(f"Regenerating the metadata and header of {fname}"+(f" ({i+1} of {len(rows)})" if len(rows) > 1 else ""))
+                problemsBefore=len(headerProblems)
                 why=self.RestampPdfOnServer(r, fname, self, self.ServerDir, fname, headerProblems)
                 if why != "":
-                    Log(f"OnPopupRegeneratePDFHeader: {why}", isError=True)
+                    Log(f"RestampRowsAndReport: {why}", isError=True)
                     failures.append(why)
                     continue
+                r.HeaderVersion=PDF_HEADER_VERSION if len(headerProblems) == problemsBefore else 0
                 FTPLog().AppendItemVerb("regenerate pdf header", f"{Tagit('Filename', fname)} {Tagit('ServerDir', self.ServerDir)} "
                                                                  f"{Tagit('RootDir', self.RootDir)}", Flush=True)
 
@@ -2814,7 +2864,10 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
                   "\n".join(headerProblems))
         if failures:
             msg+="\n\nThese could not be regenerated:\n"+"\n".join(failures)
-        wx.MessageBox(msg, "Regenerate PDF Header", wx.OK|(wx.ICON_WARNING if failures or headerProblems else wx.ICON_INFORMATION), parent=self)
+        if [r.HeaderVersion for r in rows] != versionsBefore:
+            msg+="\n\nUpload this page to record which of its PDFs are now up to date."
+            self.RefreshWindow(DontRefreshGrid=True)        # (The page now needs uploading)
+        wx.MessageBox(msg, title, wx.OK|(wx.ICON_WARNING if failures or headerProblems else wx.ICON_INFORMATION), parent=self)
 
 
     # The fanzine-level values that go into its PDFs' metadata and page headers, taken from this dialog as the upload takes them
@@ -3390,8 +3443,16 @@ class FanzineIndexPage(GridDataSource):
         s+=hash(f"{self.TopComments.strip()};{self.Significance}")
         s+=hash(f"{self.Name.MainName};{self.Editors};{self.Dates};{self.FanzineType};{self.Clubname};{self.Credits};{self.Ordering};{self.Complete};{self.Tags}")
         s+=sum([x.Signature()*(i+1) for i, x in enumerate(self._fanzineList)])
+        s+=hash(tuple(x.HeaderVersion for x in self._fanzineList))     # A re-stamped PDF needs the page uploaded to record it
         s+=hash(self._specialTextColor)
         return s
+
+
+    # The header version every one of this fanzine's own PDFs has been brought to: the lowest of theirs (0 if any hasn't been
+    # stamped since FE began recording it). With no PDFs of its own, the page is trivially up to date.
+    def PdfsDoneVersion(self) -> int:
+        return min([x.HeaderVersion for x in self._fanzineList if FanzineIndexPageWindow.RowServerFilename(x).lower().endswith(".pdf")],
+                   default=PDF_HEADER_VERSION)
 
 
     # Inherited from GridDataSource
@@ -3828,6 +3889,11 @@ class FanzineIndexPage(GridDataSource):
             m=re.search(".*(<!-- Up: [0-9 -]*-->)", row)
             if m is not None:
                 updated=m.groups()[0]
+            # So may a hidden <!--hv=N-->: the header version the row's PDF was last stamped under
+            headerVersion=0
+            m=re.search(r"<!--hv=([0-9]+)-->", row)
+            if m is not None:
+                headerVersion=int(m.groups()[0])
 
             rowsfound=re.findall(r"<TD(:?.*?)>(.*?)</TD>", row, flags=re.DOTALL|re.MULTILINE|re.IGNORECASE)
             cols=[x[1] for x in rowsfound]
@@ -3866,6 +3932,7 @@ class FanzineIndexPage(GridDataSource):
                 fipr.IsTextRow=True
 
             fipr.UpdatedComment=updated
+            fipr.HeaderVersion=headerVersion
             self.Rows.append(fipr)
 
         self.Credits=HtmlEscapesToUnicode(ExtractHTMLUsingFanacStartEndCommentPair(html, "scan"))   # Written escaped, so decode
@@ -4029,6 +4096,10 @@ class FanzineIndexPage(GridDataSource):
                 # We have to update the updated comment before appending it
                 row.UpdatedComment=f"<!-- Up: {datetime.now():%Y-%m-%d}-->"
             insert+=row.UpdatedComment+"\n"
+            # The header version its PDF was stamped under. (Not part of the row's Signature: re-stamping doesn't change what
+            # the row says, so it mustn't make the row look updated.) Only stamped rows have one, so other pages are unchanged.
+            if row.HeaderVersion > 0:
+                insert+=f"<!--hv={row.HeaderVersion}-->\n"
             insert+=f"</TR>\n"
 
         if len(namelessFiles) > 0:
@@ -4108,6 +4179,7 @@ def CFLFromPage(page: FanzineIndexPage, serverDir: str) -> ClassicFanzinesLine:
         cfl.Created=page.Created
     if Known(page.Updated):
         cfl.Updated=page.Updated
+    cfl.DonePdfVersion=page.PdfsDoneVersion()
     return cfl
 
 

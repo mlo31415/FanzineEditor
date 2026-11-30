@@ -431,6 +431,87 @@ def Regenerate() -> None:
     w.Destroy()
 
 
+def HeaderVersions() -> None:
+    R.Section("Each PDF's header version; Bring Page Up to Date; the Classic list's 'done' (mlo, 2026-11-29)")
+    S=FreshServer()
+    w=OpenPage("Apollo")
+    current=FIP.PDF_HEADER_VERSION
+
+    def PdfRows(win) -> list:
+        return [r for r in win.Datasource.Rows if win.RowServerFilename(r).lower().endswith(".pdf")]
+    def RowHtml(page: str, fname: str) -> str:
+        m=re.search(rf'<TR>((?:(?!</TR>).)*href="{re.escape(fname)}"(?:(?!</TR>).)*)</TR>', page, flags=re.DOTALL|re.IGNORECASE)
+        return m.group(1) if m else ""
+
+    old=PdfRows(w)
+    R.Check(len(old) > 1 and all(r.HeaderVersion == 0 for r in old) and w.Datasource.PdfsDoneVersion() == 0,
+            "a page from before: none of its PDFs has a version, so it isn't up to date", str([r.HeaderVersion for r in old]))
+    new=AddRow(w, "t_v1.pdf", Pdf("t_v1.pdf"), "Apollo 91")
+    Upload(w)
+    page=Page("Apollo")
+    R.Check(new.HeaderVersion == current and f"<!--hv={current}-->" in RowHtml(page, "t_v1.pdf") and page.count("<!--hv=") == 1,
+            "a PDF uploaded with its header records the version, on the page; the older rows have none", RowHtml(page, "t_v1.pdf")[-80:])
+    R.Check(w.CFL is not None and w.CFL.DonePdfVersion == 0, "with older PDFs still on it, the page isn't up to date on the Classic list", w.CFL and w.CFL.DonePdfVersion)
+
+    # Bring Page Up to Date re-does just the stale PDFs
+    upBefore={r[0]: r.UpdatedComment for r in old}
+    Dialogs.Clear()
+    w.OnPopupBringPageUpToDate(None)
+    R.Check(len(Dialogs.Questions) == 1 and f"{len(old)} of the {len(old)+1} PDFs" in Dialogs.Questions[0], "Bring Page Up to Date: asks first, saying how many are stale",
+            str(Dialogs.Questions))
+    R.Check(all(r.HeaderVersion == current for r in old) and ServerPdf(f"/{T}/Apollo/{old[0][0]}")["hasHeader"] and w.NeedsSaving() and Dialogs.Messages
+            and "Upload this page to record" in Dialogs.Messages[-1], "re-does them, records their versions, and the page is to be uploaded", str(Dialogs.Messages[-1:]))
+    Upload(w)
+    page=Page("Apollo")
+    R.Check(all(f"<!--hv={current}-->" in RowHtml(page, r[0]) for r in old) and all(r.UpdatedComment == upBefore[r[0]] for r in old),
+            "uploaded: every PDF has its version on the page, and the rows' Up dates are unchanged (a re-stamp isn't an update)")
+    R.Check(w.CFL.DonePdfVersion == current, "and the page is up to date on the Classic list", w.CFL.DonePdfVersion)
+    w.Destroy()
+
+    w=OpenPage("Apollo")
+    R.Check(all(r.HeaderVersion == current for r in PdfRows(w)) and w.Datasource.PdfsDoneVersion() == current and not w.NeedsSaving(),
+            "read back: the same versions, and nothing to upload")
+    Dialogs.Clear()
+    w.OnPopupBringPageUpToDate(None)
+    R.Check(not Dialogs.Questions and Dialogs.Messages and "already up to date" in Dialogs.Messages[-1], "Bring Page Up to Date again: already up to date, nothing done",
+            str(Dialogs.Messages))
+    FIP.PDF_HEADER_VERSION=current+1        # A new header spec: everything is stale again
+    try:
+        Dialogs.Clear()
+        Dialogs.Answer=wx.ID_NO
+        w.OnPopupBringPageUpToDate(None)
+    finally:
+        Dialogs.Answer=wx.ID_YES
+        FIP.PDF_HEADER_VERSION=current
+    n=len(PdfRows(w))
+    R.Check(Dialogs.Questions and f"{n} of the {n} PDFs" in Dialogs.Questions[0] and not w.NeedsSaving(),
+            "bump PDF_HEADER_VERSION: they're all stale again (and No does nothing)", str(Dialogs.Questions))
+
+    # A PDF which gets no header (here, a rotated first page) isn't up to date, and holds its page back
+    rot=AddRow(w, "t_vrot.pdf", Pdf("t_vrot.pdf", rotation=90), "Apollo 92")
+    Upload(w)
+    R.Check(rot.HeaderVersion == 0 and "<!--hv=" not in RowHtml(Page("Apollo"), "t_vrot.pdf") and w.CFL.DonePdfVersion == 0,
+            "a PDF uploaded without its header has no version, and the page isn't up to date", w.CFL.DonePdfVersion)
+    Dialogs.Clear()
+    w.OnPopupBringPageUpToDate(None)
+    R.Check(rot.HeaderVersion == 0 and Dialogs.Messages and "rotated 90" in Dialogs.Messages[-1], "Bring Page Up to Date can't give it one either, and says why",
+            str(Dialogs.Messages[-1:]))
+    cfl=w.CFL
+    w.Destroy()
+
+    # The Classic list carries each fanzine's 'done' version
+    m=FE.FanzinesEditorWindow(None)
+    cfl.DonePdfVersion=current      # (As if the rotated PDF had been dealt with)
+    m.MergeCFLIntoList(cfl)
+    Dialogs.Clear()
+    m.OnUploadPressed(None)
+    back={c.ServerDir: c for c in FE.GetClassicFanzinesList()}
+    classic=S.GetText(f"/{T}/Classic_Fanzines.html") or ""
+    R.Check(back["Apollo"].DonePdfVersion == current and back["Innuendo"].DonePdfVersion == 0 and f"<!-- fanac-donepdf {current} -->" in classic,
+            "the Classic list: written for the fanzine, and read back; the others have none", f"{back['Apollo'].DonePdfVersion} {back['Innuendo'].DonePdfVersion}")
+    m.Destroy()
+
+
 def Moves() -> None:
     R.Section("Move to Different Fanzine (FE-25)")
     S=FreshServer()
@@ -1554,7 +1635,7 @@ def WindowPlacement() -> None:
 
 
 # ======================================================================================================================
-for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement):
+for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement):
     try:
         group()
     except Exception:

@@ -422,6 +422,9 @@ class FanzineIndexPageEditGen ( wx.Dialog ):
 		self.m_menuItemPopupRegenPDFHeader = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Regenerate PDF Header", u"Re-do the metadata and page header of the selected PDF(s) on the server, from the page as it is now.", wx.ITEM_NORMAL )
 		self.m_GridPopup.Append( self.m_menuItemPopupRegenPDFHeader )
 
+		self.m_menuItemPopupBringPageUpToDate = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Bring Page Up to Date", u"Re-do the metadata and page header of every PDF on this page which isn't at the current header version.", wx.ITEM_NORMAL )
+		self.m_GridPopup.Append( self.m_menuItemPopupBringPageUpToDate )
+
 		self.m_menuItemPopupMoveToFanzine = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Move to Different Fanzine", u"Move the selected row(s), including their files, to another fanzine's index page.", wx.ITEM_NORMAL )
 		self.m_GridPopup.Append( self.m_menuItemPopupMoveToFanzine )
 
@@ -490,6 +493,7 @@ class FanzineIndexPageEditGen ( wx.Dialog ):
 		self.Bind( wx.EVT_MENU, self.OnPopupReplace, id = self.m_menuItemPopupReplace.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupRenamePDF, id = self.m_menuItemPopupRenamePDF.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupRegeneratePDFHeader, id = self.m_menuItemPopupRegenPDFHeader.GetId() )
+		self.Bind( wx.EVT_MENU, self.OnPopupBringPageUpToDate, id = self.m_menuItemPopupBringPageUpToDate.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupMoveToFanzine, id = self.m_menuItemPopupMoveToFanzine.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupAllowEditing, id = self.m_menuItemAllowEditing.GetId() )
 
@@ -662,6 +666,9 @@ class FanzineIndexPageEditGen ( wx.Dialog ):
 		event.Skip()
 
 	def OnPopupRegeneratePDFHeader( self, event ):
+		event.Skip()
+
+	def OnPopupBringPageUpToDate( self, event ):
 		event.Skip()
 
 	def OnPopupMoveToFanzine( self, event ):

@@ -384,6 +384,8 @@ def GetClassicFanzinesList() -> list[ClassicFanzinesLine]|None:
             if len(val) > 0:
                 cfl.Created=val
 
+            cfl.DonePdfVersion=Int0(ExtractInvisibleTextInsideFanacComment(row[6], "donepdf"))
+
         if cfl.Updated is None: # Look for an invisible Updated flag somewhere in the row
             cfl.Updated=ClassicFanzinesDate(ExtractInvisibleTextInsideFanacComment(str(row), "updated"))
 
@@ -481,6 +483,10 @@ def PutClassicFanzineList(fanzinesList: list[ClassicFanzinesLine], rootDir: str)
 
         # When a fanzine is entered more than once (e.g., due to multiple names) al but one must be ignored
         row+=f'<!-- fanac-duplicate {"yes" if fanzine.DuplicateCopy else "no"} -->\n'
+
+        # The header version all the fanzine's PDFs have reached (only once known, so the list is otherwise unchanged)
+        if fanzine.DonePdfVersion > 0:
+            row+=f'<!-- fanac-donepdf {fanzine.DonePdfVersion} -->\n'
 
         row+=f'</TD></TR>\n'
         insert+=row

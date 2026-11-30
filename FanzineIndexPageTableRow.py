@@ -14,6 +14,9 @@ class FanzineIndexPageTableRow(GridDataRowClass):
         self._tableColdefs=coldefs
         self.SavedSignature: int=0
         self.UpdatedComment: str=""
+        # The PDF_HEADER_VERSION this row's PDF was last given its page header and metadata under (0: not since FE began
+        # recording it). Kept on the page as a hidden <!--hv=N--> beside the row's Up comment.
+        self.HeaderVersion: int=0
         # Analysis verdicts are stored on the row itself (not in row-index sets) so that when rows are moved,
         # their coloring travels with them and stays correct without a whole-grid recolor.
         self.MisorderedReason: str=""       # Non-empty -> row is out of order (yellow); the text is the tooltip
@@ -55,6 +58,7 @@ class FanzineIndexPageTableRow(GridDataRowClass):
     def Copy(self) -> FanzineIndexPageTableRow:
         val=FanzineIndexPageTableRow(self._tableColdefs)
         val._cells=[x for x in self._cells]     # Make a new list containing the old cell data
+        val.HeaderVersion=self.HeaderVersion    # (The copy points at the same file)
         return val
 
     def Signature(self) -> int:
