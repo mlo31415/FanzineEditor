@@ -738,7 +738,7 @@ class FanzinesGridGen ( wx.Frame ):
 
 		fgSizer7.Add( ( 0, 12), 1, wx.EXPAND, 5 )
 
-		fgSizer8 = wx.FlexGridSizer( 0, 4, 0, 0 )
+		fgSizer8 = wx.FlexGridSizer( 0, 5, 0, 0 )
 		fgSizer8.SetFlexibleDirection( wx.BOTH )
 		fgSizer8.SetNonFlexibleGrowMode( wx.FLEX_GROWMODE_SPECIFIED )
 
@@ -753,6 +753,11 @@ class FanzinesGridGen ( wx.Frame ):
 
 		self.bDeleteFanzine = wx.Button( self, wx.ID_ANY, u"Delete Fanzine", wx.DefaultPosition, wx.DefaultSize, 0 )
 		fgSizer8.Add( self.bDeleteFanzine, 0, wx.ALL, 5 )
+
+		self.bBringUpToDate = wx.Button( self, wx.ID_ANY, u"Bring Up to Date", wx.DefaultPosition, wx.DefaultSize, 0 )
+		self.bBringUpToDate.SetToolTip( u"Bring every fanzine's page and PDFs up to date with the current page format and PDF header. Asks first; can be paused or stopped." )
+
+		fgSizer8.Add( self.bBringUpToDate, 0, wx.ALL, 5 )
 
 
 		fgSizer7.Add( fgSizer8, 1, wx.EXPAND, 5 )
@@ -812,6 +817,7 @@ class FanzinesGridGen ( wx.Frame ):
 		self.bUpload.Bind( wx.EVT_BUTTON, self.OnUploadPressed )
 		self.bAddNewFanzine.Bind( wx.EVT_BUTTON, self.OnAddNewFanzine )
 		self.bDeleteFanzine.Bind( wx.EVT_BUTTON, self.OnDeleteFanzineClicked )
+		self.bBringUpToDate.Bind( wx.EVT_BUTTON, self.OnBringUpToDateClicked )
 		self.wxGrid.Bind( wx.grid.EVT_GRID_CELL_LEFT_CLICK, self.OnGridCellLeftClick )
 		self.wxGrid.Bind( wx.grid.EVT_GRID_CELL_LEFT_DCLICK, self.OnGridCellDoubleClick )
 		self.wxGrid.Bind( wx.grid.EVT_GRID_CELL_RIGHT_CLICK, self.OnGridCellRightClick )
@@ -843,6 +849,9 @@ class FanzinesGridGen ( wx.Frame ):
 		event.Skip()
 
 	def OnDeleteFanzineClicked( self, event ):
+		event.Skip()
+
+	def OnBringUpToDateClicked( self, event ):
 		event.Skip()
 
 	def OnGridCellLeftClick( self, event ):

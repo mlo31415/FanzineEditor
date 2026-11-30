@@ -59,6 +59,12 @@ _g_headerLogo: bytes|None=None
 # on fanac.org should be re-done: Bring Page Up to Date then re-does exactly those whose version is lower.
 PDF_HEADER_VERSION=1
 
+# The version of the fanzine index page's format (Template - Fanzine Index Page.html and PutFanzineIndexPage). Each fanzine's
+# entry on the Classic list records the version its page was last written in (ClassicFanzinesLine.DoneFipVersion). Bump this
+# when the template or the way the page is written changes enough that the pages on fanac.org should be re-written: the main
+# window's Bring Up to Date then re-writes every page written in an earlier version.
+FIP_FORMAT_VERSION=1
+
 def SetHeaderLogo(data: bytes|None) -> None:
     global _g_headerLogo
     _g_headerLogo=data
@@ -1361,8 +1367,9 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
                 Log("All uploads succeeded.")
                 FTPLog().AppendItemVerb("upload FIP succeeded", f"{Tagit("RootDir", self.RootDir)} {Tagit("ServerDir", self.ServerDir)}", Flush=True)
 
-                # The Classic list records how far up to date the page's PDFs now are
+                # The Classic list records how far up to date the page's PDFs now are, and that the page is in the current format
                 cfl.DonePdfVersion=self.Datasource.PdfsDoneVersion()
+                cfl.DoneFipVersion=FIP_FORMAT_VERSION
                 self.CFL=cfl
 
                 # A change of type to or from Collection decides whether the fanzine's name is in its PDFs' headers and
@@ -2870,6 +2877,57 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
         wx.MessageBox(msg, title, wx.OK|(wx.ICON_WARNING if failures or headerProblems else wx.ICON_INFORMATION), parent=self)
 
 
+    # The main window's Bring Up to Date, for this fanzine (whose window is never shown): re-do its PDFs whose header version
+    # is below PDF_HEADER_VERSION, then re-write its page if that changed any of their versions, or if the page was written in
+    # an earlier format than FIP_FORMAT_VERSION (fipVersion, from the Classic list). Nothing on the page has changed, so it
+    # keeps its Updated date. ctl is the walk's progress window (BringUpToDateProgress); after each PDF, the walk stops if the
+    # user has asked it to. Sets self.CFL to the fanzine's entry for the Classic list, recording how far up to date it now is
+    # (None if the page couldn't be re-written). Returns what went wrong, if anything.
+    def BringUpToDate(self, ctl, fipVersion: int) -> list[str]:
+        problems: list[str]=[]
+        stale=[r for r in self.Datasource.Rows if self.RowServerFilename(r).lower().endswith(".pdf") and r.HeaderVersion < PDF_HEADER_VERSION]
+        versionsBefore=[r.HeaderVersion for r in stale]
+        for i, r in enumerate(stale):
+            ctl.SetPdfsRemaining(len(stale)-i)
+            fname=self.RowServerFilename(r)
+            ctl.Update(f"{self.ServerDir}/{fname}")
+            headerProblems: list[str]=[]
+            why=self.RestampPdfOnServer(r, fname, self, self.ServerDir, fname, headerProblems)
+            if why != "":
+                Log(f"BringUpToDate: {why}", isError=True)
+                problems.append(f"{self.ServerDir}: {why}")
+            else:
+                r.HeaderVersion=PDF_HEADER_VERSION if len(headerProblems) == 0 else 0
+                problems.extend(f"{self.ServerDir}: {x}" for x in headerProblems)
+                FTPLog().AppendItemVerb("regenerate pdf header", f"{Tagit('Filename', fname)} {Tagit('ServerDir', self.ServerDir)} "
+                                                                 f"{Tagit('RootDir', self.RootDir)}", Flush=True)
+                ctl.LogItem(f"    {fname}"+("" if len(headerProblems) == 0 else " (metadata only: its header couldn't be added)"))
+            if ctl.Checkpoint():
+                break
+        ctl.SetPdfsRemaining(0)
+
+        rewritten=False
+        if [r.HeaderVersion for r in stale] != versionsBefore or fipVersion < FIP_FORMAT_VERSION:
+            ctl.Update(f"Uploading {self.ServerDir}'s page")
+            if not FTP().BackupServerFile(f"/{self.RootDir}/{self.ServerDir}/index.html"):
+                problems.append(f"{self.ServerDir}: its page could not be backed up, so it wasn't re-written ({FTP().LastMessage})")
+                self.CFL=None
+                return problems
+            if not self.Datasource.PutFanzineIndexPage(self.RootDir, self.ServerDir, keepUpdated=True):
+                problems.append(f"{self.ServerDir}: its page could not be uploaded")
+                self.CFL=None
+                return problems
+            FTPLog().AppendItemVerb("bring FIP up to date", f"{Tagit('RootDir', self.RootDir)} {Tagit('ServerDir', self.ServerDir)}", Flush=True)
+            self.MarkAsSaved()
+            rewritten=True
+
+        cfl=CFLFromPage(self.Datasource, self.ServerDir)
+        cfl._updated=None       # (The fanzine hasn't changed: the Classic list keeps its own Updated date)
+        cfl.DoneFipVersion=FIP_FORMAT_VERSION if rewritten else fipVersion
+        self.CFL=cfl
+        return problems
+
+
     # The fanzine-level values that go into its PDFs' metadata and page headers, taken from this dialog as the upload takes them
     def PdfFanzineInfo(self) -> dict:
         return dict(editors=self.tEditors.GetValue().replace("\n", "<br>"),
@@ -3579,6 +3637,18 @@ class FanzineIndexPage(GridDataSource):
         if not success:
             return False
 
+        # The "Updated <date>" line at the bottom of the page, as PutFanzineIndexPage writes it -- or, on an older page, written
+        # without its comments: then it's the last "Updated <date>" on the page. (The date was once looked for between
+        # <!--updated--> comments, which no page has, so a page's own date was never read.)
+        updated=ExtractHTMLUsingFanacStartEndCommentPair(html, "updated").strip().removeprefix("Updated").strip()
+        if updated == "":
+            dates=re.findall(r"Updated\s+([A-Z][a-z]+\s+\d{1,2},\s+\d{4})", html)
+            updated=dates[-1] if dates else ""
+        try:
+            self.Updated=ClassicFanzinesDate(updated)
+        except Exception:
+            self.Updated=ClassicFanzinesDate("Long, long ago")
+
         # Get the signatures of each line to later use to see if the line has been updated.
         for row in self.Rows:
             row.SavedSignature=row.Signature()
@@ -3843,7 +3913,7 @@ class FanzineIndexPage(GridDataSource):
         self._colDefs=ColDefinitionsList([ColDefinition("Link", 100, "url", IsEditable.Maybe)])+self._colDefs
 
         self.Created=ClassicFanzinesDate(ExtractInvisibleTextInsideFanacComment(html, "created"))
-        self.Updated=ClassicFanzinesDate(ExtractHTMLUsingFanacTagCommentPair(html, "updated"))
+        # (The page's Updated date is read by GetFanzineIndexPage, for old and new pages alike)
 
         # Now the rows
         rows=ExtractHTMLUsingFanacStartEndCommentPair(html, "table-rows")
@@ -3976,7 +4046,8 @@ class FanzineIndexPage(GridDataSource):
 
     # Using the fanzine index page template, create a page and upload it.
     # This puts a Version 2.1 page
-    def PutFanzineIndexPage(self, root: str, url: str) -> bool:        
+    # keepUpdated keeps the page's "Updated" date (if it has one): for re-writing a page whose contents haven't changed.
+    def PutFanzineIndexPage(self, root: str, url: str, keepUpdated: bool=False) -> bool:
 
         # Get the Fanzine Index Page template
         if not os.path.exists("Template - Fanzine Index Page.html"):
@@ -4119,7 +4190,10 @@ class FanzineIndexPage(GridDataSource):
             output=temp
 
         # Update the updated text at the bottom of the page
-        temp=InsertHTMLUsingFanacStartEndCommentPair(output, "updated", f"Updated {ClassicFanzinesDate().Now()}")
+        updated=ClassicFanzinesDate().Now()
+        if keepUpdated and isinstance(self.Updated.Date, datetime) and self.Updated.Date.year > 1900:
+            updated=str(self.Updated)
+        temp=InsertHTMLUsingFanacStartEndCommentPair(output, "updated", f"Updated {updated}")
         if temp == "":
             LogError(f"Could not InsertUsingFanacComments('updated')")
         else:

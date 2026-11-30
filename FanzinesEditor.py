@@ -16,14 +16,15 @@ from FTPLog import FTPLog
 from WxDataGrid import DataGrid, GridDataSource, ColDefinitionsList, GridDataRowClass, ColDefinition, IsEditable
 from WxHelpers import OnCloseHandling3, ProgressMessage2, ProgressMessage, ModalDialogManager, GuardReentry, SetWindowIcon, RestoreWindowPlacement
 from HelpersPackage import ExtractInvisibleTextInsideFanacComment, ConvertHTMLishCharacters, PyiResourcePath
-from HelpersPackage import InsertHTMLUsingFanacStartEndCommentPair, UnicodeToHtml, StripSpecificTag, Int0, TimestampFilename, ReadList
+from HelpersPackage import InsertHTMLUsingFanacStartEndCommentPair, UnicodeToHtml, StripSpecificTag, Int0, TimestampFilename, ReadList, Pluralize
 from Log import LogOpen, LogClose, LogError
 from Log import Log as RealLog
 from Settings import Settings
 from FanacFanzinesHelpers import ReadClassicFanzinesTable
 
 from FanzineIndexPageEdit import FanzineIndexPageWindow, ClassicFanzinesDate, Tagit, SetHeaderLogo, PdfLibraryMissing, PdfLibraryMissingMessage
-from FanzineIndexPageEdit import LocalRootMissing, LocalRootMissingMessage
+from FanzineIndexPageEdit import LocalRootMissing, LocalRootMissingMessage, PDF_HEADER_VERSION, FIP_FORMAT_VERSION
+from BringUpToDateProgress import BringUpToDateProgress
 from FanzineNames import FanzineNames
 from GenGUIClass import FanzinesGridGen
 from GenLogDialogClass import LogDialog
@@ -385,6 +386,7 @@ def GetClassicFanzinesList() -> list[ClassicFanzinesLine]|None:
                 cfl.Created=val
 
             cfl.DonePdfVersion=Int0(ExtractInvisibleTextInsideFanacComment(row[6], "donepdf"))
+            cfl.DoneFipVersion=Int0(ExtractInvisibleTextInsideFanacComment(row[6], "donefip"))
 
         if cfl.Updated is None: # Look for an invisible Updated flag somewhere in the row
             cfl.Updated=ClassicFanzinesDate(ExtractInvisibleTextInsideFanacComment(str(row), "updated"))
@@ -487,6 +489,9 @@ def PutClassicFanzineList(fanzinesList: list[ClassicFanzinesLine], rootDir: str)
         # The header version all the fanzine's PDFs have reached (only once known, so the list is otherwise unchanged)
         if fanzine.DonePdfVersion > 0:
             row+=f'<!-- fanac-donepdf {fanzine.DonePdfVersion} -->\n'
+        # ...and the format version its page was last written in
+        if fanzine.DoneFipVersion > 0:
+            row+=f'<!-- fanac-donefip {fanzine.DoneFipVersion} -->\n'
 
         row+=f'</TD></TR>\n'
         insert+=row
@@ -948,6 +953,66 @@ class FanzinesEditorWindow(FanzinesGridGen):
                     fanzinelist=[x for x in self._fanzinesList if searchtext.casefold().replace("_", " ") in x.ServerDir.casefold().replace("_", " ") or searchtext.casefold() in x.Name.MainName.casefold()]
                 self.Datasource.FanzineList=fanzinelist
                 self.RefreshWindow()
+
+
+    # ------------------
+    # Bring every fanzine the Classic list says is behind up to date: its PDFs' headers (PDF_HEADER_VERSION) and its page's
+    # format (FIP_FORMAT_VERSION). A fanzine the list says is up to date is skipped without its page being read, so a run
+    # that's stopped part way can simply be started again later. This window is disabled while it runs, under a progress
+    # window which can pause or stop it once the file in progress is done. The list goes up at the end, recording it all.
+    @GuardReentry
+    def OnBringUpToDateClicked(self, event):
+        stale=[c for c in self._fanzinesList if c.DonePdfVersion < PDF_HEADER_VERSION or c.DoneFipVersion < FIP_FORMAT_VERSION]
+        if len(stale) == 0:
+            wx.MessageBox(f"All {len(self._fanzinesList)} fanzines are up to date.", "Bring Up to Date", parent=self)
+            return
+        with wx.MessageDialog(self, f"{len(stale)} of the {len(self._fanzinesList)} fanzines are not up to date. Bring them up to date "
+                                    f"now?\n\nFor each one, every PDF whose header isn't up to date is downloaded, re-done and uploaded again, "
+                                    f"and the page itself is re-written if need be. That can take hours. It can be paused, or stopped "
+                                    f"and started again later: it carries on where it left off.", "Bring Up to Date",
+                              wx.YES_NO|wx.ICON_QUESTION) as dlg:
+            if dlg.ShowModal() != wx.ID_YES:
+                return
+
+        problems: list[str]=[]
+        brought=0       # Fanzines now completely up to date
+        ctl=BringUpToDateProgress(self, "Bring Up to Date")
+        ctl.Show()
+        try:
+            with wx.WindowDisabler(ctl):
+                for i, entry in enumerate(stale):
+                    ctl.SetFanzinesRemaining(len(stale)-i)
+                    if ctl.Checkpoint():
+                        break
+                    ctl.Update(f"Reading {entry.ServerDir}")
+                    ctl.LogItem(entry.ServerDir)
+                    fipw=FanzineIndexPageWindow(None, serverDir=entry.ServerDir)
+                    try:
+                        if fipw.failure:
+                            problems.append(f"{entry.ServerDir}: its page could not be read")
+                            continue
+                        problems.extend(fipw.BringUpToDate(ctl, entry.DoneFipVersion))
+                        if fipw.CFL is not None:
+                            self.MergeCFLIntoList(fipw.CFL)
+                            if fipw.CFL.DonePdfVersion >= PDF_HEADER_VERSION and fipw.CFL.DoneFipVersion >= FIP_FORMAT_VERSION:
+                                brought+=1
+                    finally:
+                        fipw.Destroy()
+            stopped=ctl.QuitRequested
+        finally:
+            ctl.Destroy()
+
+        # Record it all on the Classic list
+        if self.NeedsSaving():
+            self.OnUploadPressed(None)
+        msg=(f"{'Stopped part way. ' if stopped else ''}{brought} of the {len(stale)} fanzines which weren't up to date now are."
+             f"{' Start Bring Up to Date again to carry on.' if stopped else ''}")
+        if self.NeedsSaving():
+            msg+="\n\nThe list of fanzines could not be uploaded, so this isn't recorded on it yet: upload it before closing."
+        if problems:
+            msg+=f"\n\n{Pluralize(len(problems), 'problem')} (the log has them all):\n"+"\n".join(problems[:20])+("\n..." if len(problems) > 20 else "")
+            Log("Bring Up to Date problems:\n"+"\n".join(problems), isError=True)
+        wx.MessageBox(msg, "Bring Up to Date", wx.OK|(wx.ICON_WARNING if problems else wx.ICON_INFORMATION), parent=self)
 
 
 #=============================================================

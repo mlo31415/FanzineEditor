@@ -555,6 +555,108 @@ def HeaderVersions() -> None:
     m.Destroy()
 
 
+def BringEverythingUpToDate() -> None:
+    R.Section("The main window's Bring Up to Date (mlo, 2026-11-29)")
+    import BringUpToDateProgress as BUTDP
+    pdfV, fipV=FIP.PDF_HEADER_VERSION, FIP.FIP_FORMAT_VERSION
+
+    class QuietProgress(BUTDP.BringUpToDateProgress):        # Never shown; optionally presses Quit at the n-th checkpoint
+        quitAt=0
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            self.Logged: list[str]=[]
+            self._checkpoints=0
+        def Show(self, *a, **k): return True
+        def LogItem(self, text): self.Logged.append(text)
+        def Checkpoint(self):
+            self._checkpoints+=1
+            if QuietProgress.quitAt and self._checkpoints >= QuietProgress.quitAt:
+                self.OnQuit(None)
+            return self.QuitRequested
+    restamped: list[str]=[]
+    realRestamp=FIP.FanzineIndexPageWindow.RestampPdfOnServer
+    def CountingRestamp(self, row, fname, *a, **k):
+        restamped.append(f"{self.ServerDir}/{fname}")
+        return realRestamp(self, row, fname, *a, **k)
+    realProgress=FE.BringUpToDateProgress
+    FE.BringUpToDateProgress=QuietProgress
+    FIP.FanzineIndexPageWindow.RestampPdfOnServer=CountingRestamp
+
+    def PageUpdated(html: str) -> str:
+        m=re.search(r"Updated ([A-Z][a-z]+ \d{1,2}, \d{4})", html)
+        return str(ClassicFanzinesDate(m.group(1))) if m else ""
+    def Run(m) -> None:
+        Dialogs.Clear()
+        m.OnBringUpToDateClicked(None)
+    try:
+        S=FreshServer()
+        pdfCount={d: len(set(re.findall(r'href="([^"/:#?]+\.pdf)"', S.GetText(f"/fanzines/{d}/index.html"), flags=re.IGNORECASE))) for d in FIXTURE_DIRS}
+        before={d: PageUpdated(S.GetText(f"/fanzines/{d}/index.html")) for d in FIXTURE_DIRS}
+        m=FE.FanzinesEditorWindow(None)
+        restamped.clear()
+        Run(m)
+        back={c.ServerDir: c for c in FE.GetClassicFanzinesList()}
+        R.Check(Dialogs.Questions and f"{len(FIXTURE_DIRS)} of the {len(FIXTURE_DIRS)} fanzines are not up to date" in Dialogs.Questions[0],
+                "the list says none is up to date: asks first, saying how many", str(Dialogs.Questions))
+        R.Check(len(restamped) == sum(pdfCount.values()) and len(set(restamped)) == len(restamped),
+                "every PDF re-done, each once", f"{len(restamped)} of {sum(pdfCount.values())}")
+        R.Check(all(Page(d).count(f"<!--hv={pdfV}-->") == pdfCount[d] for d in FIXTURE_DIRS),
+                "every page re-written, recording its PDFs' versions", str({d: Page(d).count("<!--hv=") for d in FIXTURE_DIRS}))
+        R.Check(all(back[d].DonePdfVersion == pdfV and back[d].DoneFipVersion == fipV for d in FIXTURE_DIRS) and not m.NeedsSaving(),
+                "and the list, uploaded, says they're all up to date", str({d: (back[d].DonePdfVersion, back[d].DoneFipVersion) for d in FIXTURE_DIRS}))
+        R.Check(all(PageUpdated(Page(d)) == before[d] for d in FIXTURE_DIRS if before[d]) and all(str(back[d].Updated) == "March 03, 2020" for d in FIXTURE_DIRS),
+                "nothing on them changed, so the pages and the list keep their Updated dates", str({d: (before[d], PageUpdated(Page(d)), str(back[d].Updated)) for d in FIXTURE_DIRS}))
+        R.Check(Dialogs.Messages and f"{len(FIXTURE_DIRS)} of the {len(FIXTURE_DIRS)} fanzines which weren't up to date now are" in Dialogs.Messages[-1],
+                "and says so at the end", str(Dialogs.Messages[-1:]))
+        restamped.clear()
+        Run(m)
+        R.Check(not Dialogs.Questions and not restamped and Dialogs.Messages and "are up to date" in Dialogs.Messages[-1],
+                "again: all up to date, nothing read or done", str(Dialogs.Messages))
+        FIP.FIP_FORMAT_VERSION=FE.FIP_FORMAT_VERSION=fipV+1      # A new page format: every page is to be re-written
+        try:
+            pages={d: Page(d) for d in FIXTURE_DIRS}
+            Run(m)
+            back={c.ServerDir: c for c in FE.GetClassicFanzinesList()}
+            R.Check(not restamped and all(back[d].DoneFipVersion == fipV+1 for d in FIXTURE_DIRS) and all(Page(d) == pages[d] for d in FIXTURE_DIRS),
+                    "bump FIP_FORMAT_VERSION: every page is re-written (no PDF re-done), and recorded", str({d: back[d].DoneFipVersion for d in FIXTURE_DIRS}))
+        finally:
+            FIP.FIP_FORMAT_VERSION=FE.FIP_FORMAT_VERSION=fipV
+        m.Destroy()
+
+        # Stopped part way, then started again: it carries on, re-doing nothing twice
+        FreshServer()
+        m=FE.FanzinesEditorWindow(None)
+        restamped.clear()
+        QuietProgress.quitAt=3          # After the first fanzine's first PDF or two
+        try:
+            Run(m)
+        finally:
+            QuietProgress.quitAt=0
+        first=list(restamped)
+        back={c.ServerDir: c for c in FE.GetClassicFanzinesList()}
+        started=[d for d in FIXTURE_DIRS if any(x.startswith(d+"/") for x in first)]
+        R.Check(0 < len(first) < sum(pdfCount.values()) and len(started) == 1 and Dialogs.Messages and "Stopped part way" in Dialogs.Messages[-1]
+                and back[started[0]].DonePdfVersion == 0 and Page(started[0]).count("<!--hv=") == len(first) and not m.NeedsSaving(),
+                "Quit: stops after the PDF in progress; what's done is recorded on its page; the fanzine isn't marked up to date",
+                f"{len(first)} done in {started}; {Dialogs.Messages[-1:]}")
+        restamped.clear()
+        Run(m)
+        back={c.ServerDir: c for c in FE.GetClassicFanzinesList()}
+        R.Check(not set(first) & set(restamped) and len(first)+len(restamped) == sum(pdfCount.values())
+                and all(back[d].DonePdfVersion == pdfV for d in FIXTURE_DIRS),
+                "started again: carries on with the rest, re-doing none of them", f"{len(first)}+{len(restamped)} of {sum(pdfCount.values())}")
+        m.Destroy()
+
+        # An ordinary upload of a page records that it's in the current format
+        w=OpenPage("Apollo")
+        Upload(w)
+        R.Check(w.CFL is not None and w.CFL.DoneFipVersion == fipV, "uploading a page records its format version too", w.CFL and w.CFL.DoneFipVersion)
+        w.Destroy()
+    finally:
+        FE.BringUpToDateProgress=realProgress
+        FIP.FanzineIndexPageWindow.RestampPdfOnServer=realRestamp
+
+
 def Moves() -> None:
     R.Section("Move to Different Fanzine (FE-25)")
     S=FreshServer()
@@ -1678,7 +1780,7 @@ def WindowPlacement() -> None:
 
 
 # ======================================================================================================================
-for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement):
+for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, BringEverythingUpToDate, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement):
     try:
         group()
     except Exception:
