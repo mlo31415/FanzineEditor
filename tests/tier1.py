@@ -1779,8 +1779,84 @@ def WindowPlacement() -> None:
             saved.pop(k, None)
 
 
+def DisplayPdfAndShowFip() -> None:
+    R.Section("Display PDF and Show FIP in Browser")
+    S=FreshServer()
+    w=OpenPage("Apollo")
+    w.PopupMenu=lambda *a, **k: True      # (No real menu)
+    items=[m.GetItemLabelText() for m in w.m_GridPopup.GetMenuItems()]
+    R.Check(items[:2] == ["Display PDF", "Show FIP in Browser"], "both items head the popup menu", str(items[:3]))
+
+    def Enabled(irow: int, icol: int, background: bool=False) -> set[str]:
+        for mi in w.m_GridPopup.GetMenuItems():
+            mi.Enable(True)     # (Whatever the last popup left: every handler must decide afresh)
+        w._dataGrid.clickedRow, w._dataGrid.clickedColumn=irow, icol
+        if background:
+            w.FanzineIndexPageEditGenOnContextMenu(None)
+        else:
+            for mi in w.m_GridPopup.GetMenuItems():     # (As DefaultPopupEnabler does before RMBHandler)
+                mi.Enable(False)
+            w.RMBHandler(None, True)
+        return {m.GetItemLabelText() for m in w.m_GridPopup.GetMenuItems() if m.IsEnabled() and not m.IsSeparator()}
+
+    pdfRow=[i for i, r in enumerate(w.Datasource.Rows) if r[0] == "Apollo03.pdf"][0]
+    nonPdf=[i for i, r in enumerate(w.Datasource.Rows) if not w.RowServerFilename(r).lower().endswith(".pdf")]
+    got=Enabled(pdfRow, 3)
+    R.Check({"Display PDF", "Show FIP in Browser"} <= got, "a PDF row, clicked in any column: both are offered", str(sorted(got)))
+    got=Enabled(pdfRow, -1)
+    R.Check(got == {"Display PDF", "Show FIP in Browser"}, "its row number: just those two", str(sorted(got)))
+    if nonPdf:
+        got=Enabled(nonPdf[0], 1)
+        R.Check("Display PDF" not in got and "Show FIP in Browser" in got, "a row without a PDF: no Display PDF", str(sorted(got)))
+    w._dataGrid.clipboard=[["x"]]
+    got=Enabled(w.Datasource.NumRows+5, 1)
+    R.Check(got == {"Show FIP in Browser"}, "below the rows: only Show FIP (not Paste)", str(sorted(got)))
+    w._dataGrid.clipboard=None
+    got=Enabled(-1, -1, background=True)
+    R.Check(got == {"Show FIP in Browser"}, "the dialog's background: only Show FIP", str(sorted(got)))
+    w.CreatingNewFanzineSeries=True
+    got=Enabled(-1, -1, background=True)
+    w.CreatingNewFanzineSeries=False
+    R.Check(got == set(), "a new fanzine not yet on the server: no Show FIP", str(sorted(got)))
+
+    opened=[]
+    realStart, realOpen=os.startfile, FIP.webbrowser.open
+    os.startfile=lambda p, *a, **k: opened.append(p)
+    FIP.webbrowser.open=lambda u, *a, **k: opened.append(u)
+    try:
+        w.OnPopupShowFIPInBrowser(None)
+        R.Check(opened == ["https://www.fanac.org/fanzines/Apollo/"], "Show FIP (test mode, page only on the real site): the real page", str(opened))
+        S.Put(f"/{T}/Apollo/index.html", "x")
+        opened.clear()
+        w.OnPopupShowFIPInBrowser(None)
+        R.Check(opened == [f"https://www.fanac.org/{T}/Apollo/"], "and the test copy once there is one", str(opened))
+
+        opened.clear()
+        w._dataGrid.clickedRow=pdfRow
+        w.OnPopupDisplayPDF(None)
+        R.Check(len(opened) == 1 and os.path.basename(opened[0]) == "Apollo03.pdf" and open(opened[0], "rb").read() == S.Get("/fanzines/Apollo/Apollo03.pdf"),
+                "Display PDF downloads the row's PDF (from the real site in test mode) under its own name and opens it", str(opened))
+
+        opened.clear()
+        local=Pdf("Pending.pdf")
+        r=AddRow(w, "Pending.pdf", local, "Pending")
+        w._dataGrid.clickedRow=w.Datasource.Rows.index(r)
+        w.OnPopupDisplayPDF(None)
+        R.Check(opened == [local], "a PDF not yet uploaded is opened from where it was added", str(opened))
+
+        opened.clear()
+        Dialogs.Clear()
+        r[0]="Missing.pdf"
+        w.deltaTracker.Deltas.clear()
+        w.OnPopupDisplayPDF(None)
+        R.Check(opened == [] and any("Could not download" in m for m in Dialogs.Messages), "one not on the server: says so, opens nothing", str(Dialogs.Messages))
+    finally:
+        os.startfile, FIP.webbrowser.open=realStart, realOpen
+    w.Destroy()
+
+
 # ======================================================================================================================
-for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, BringEverythingUpToDate, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement):
+for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, BringEverythingUpToDate, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement, DisplayPdfAndShowFip):
     try:
         group()
     except Exception:

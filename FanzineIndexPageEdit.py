@@ -314,6 +314,18 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
                                                                "Link this row to a page or file somewhere else, instead of to a PDF of its own.")
         self.Bind(wx.EVT_MENU, self.OnPopupReplaceURL, self.m_menuItemPopupReplaceURL)
 
+        # "Display PDF" (the clicked row's PDF) and "Show FIP in Browser" (the whole page) go at the top of the popup menu
+        self.m_menuItemPopupDisplayPDF=self.m_GridPopup.Insert(0, wx.ID_ANY, "Display PDF",
+                                                               "Open this row's PDF in the default PDF viewer, downloading it from the server if needed.")
+        self.Bind(wx.EVT_MENU, self.OnPopupDisplayPDF, self.m_menuItemPopupDisplayPDF)
+        self.m_menuItemPopupShowFIP=self.m_GridPopup.Insert(1, wx.ID_ANY, "Show FIP in Browser", "Open this fanzine's index page on fanac.org in the web browser.")
+        self.Bind(wx.EVT_MENU, self.OnPopupShowFIPInBrowser, self.m_menuItemPopupShowFIP)
+        self.m_GridPopup.InsertSeparator(2)
+        # A right-click on the dialog's background pops the menu up too (see FanzineIndexPageEditGenOnContextMenu); so does one on a label
+        for child in self.GetChildren():
+            if isinstance(child, wx.StaticText):
+                child.Bind(wx.EVT_RIGHT_DOWN, self.FanzineIndexPageEditGenOnContextMenu)
+
         self.failure=True
 
         # We save the existing list of server directories in lowercase for case-insensitive comparison -- Windows dir names are not case-sensitive.
@@ -2185,21 +2197,25 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
 
 
     # RMB click handling for grid and grid label clicks
-    def RMBHandler(self, event, isGridCellClick: bool):       
-
-        # Everything remains disabled when we're outside the defined columns
-        if self._dataGrid.clickedColumn >= self.Datasource.NumCols:    # Click is outside populated columns.
-            return
-        if self._dataGrid.clickedColumn < 0:  # Click is on row number
-            return
-        if self._dataGrid.clickedRow >= self.Datasource.NumRows:      # Click is outside the populated rows
-            return
+    def RMBHandler(self, event, isGridCellClick: bool):
 
         # ---- Helper fn -----
         def Enable(name: str) -> None:
             mi=self.m_GridPopup.FindItemById(self.m_GridPopup.FindItem(name))
             if mi is not None:
                 mi.Enable(True)
+
+        # Everything else remains disabled when we're outside the defined columns: only the page-level and row-level viewing items
+        if self._dataGrid.clickedColumn >= self.Datasource.NumCols or \
+                self._dataGrid.clickedColumn < 0 or \
+                self._dataGrid.clickedRow >= self.Datasource.NumRows:      # Click is outside populated columns, on a row number or outside the populated rows
+            for mi in self.m_GridPopup.GetMenuItems():
+                mi.Enable(False)
+            self.EnableViewingItems()
+            self.PopupMenu(self.m_GridPopup)
+            return
+
+        self.EnableViewingItems()
 
         if self._dataGrid.HasSelection():
             Enable("Copy")
@@ -2314,6 +2330,69 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
 
         # Pop the menu up.
         self.PopupMenu(self.m_GridPopup)
+
+
+    # Enable "Show FIP in Browser" (anywhere, once the page is on the server) and "Display PDF" (a click anywhere in a row
+    # with a PDF, including its row number)
+    def EnableViewingItems(self) -> None:
+        self.m_menuItemPopupShowFIP.Enable(not self.CreatingNewFanzineSeries)
+        irow=self._dataGrid.clickedRow
+        self.m_menuItemPopupDisplayPDF.Enable(0 <= irow < self.Datasource.NumRows
+                                              and self.RowServerFilename(self.Datasource.Rows[irow]).lower().endswith(".pdf"))
+
+
+    # A right-click on the dialog itself (outside the grid and the text boxes): only "Show FIP in Browser" applies
+    def FanzineIndexPageEditGenOnContextMenu(self, event):
+        for mi in self.m_GridPopup.GetMenuItems():
+            mi.Enable(False)
+        self.m_menuItemPopupShowFIP.Enable(not self.CreatingNewFanzineSeries)
+        self.PopupMenu(self.m_GridPopup)
+
+
+    # Open the clicked row's PDF in the default PDF viewer. A PDF not yet uploaded is opened from where it was added from;
+    # any other is downloaded from the server to a temp file first. (In test mode, a file only on the real site is read from there.)
+    def OnPopupDisplayPDF(self, event):
+        irow=self._dataGrid.clickedRow
+        if irow < 0 or irow >= self.Datasource.NumRows:
+            return
+        row=self.Datasource.Rows[irow]
+        fname=self.RowServerFilename(row)
+        if not fname.lower().endswith(".pdf"):
+            return
+
+        pending=any(d.Row is row and d.Verb in ("add", "replace") and not d.Uploaded for d in self.deltaTracker.Deltas)
+        if pending and row.FileSourcePath and os.path.exists(row.FileSourcePath):
+            localpath=row.FileSourcePath
+        else:
+            # Name the temp file after the real file (minus any characters illegal in a Windows filename) so the viewer shows a sensible title
+            localpath=os.path.join(tempfile.mkdtemp(), re.sub(r'[<>:"/\\|?*]', "_", fname))
+            with ModalDialogManager(ProgressMessage2, f"Downloading {fname}", parent=self):
+                realRoot=Settings().Get("Root directory", "fanzines")
+                getDir=f"/{self.RootDir}/{self.ServerDir}"
+                if self.RootDir.lower() != realRoot.lower() and not FTP().FileExists(f"{getDir}/{fname}"):
+                    getDir=f"/{realRoot}/{self.ServerDir}"
+                ok=FTP().GetFile(getDir, fname, localpath)
+            if not ok:
+                LogError(f"Display PDF: could not download '{getDir}/{fname}' ({FTP().LastMessage})")
+                wx.MessageBox(f"Could not download '{fname}' from the server.", "Display PDF", wx.OK|wx.ICON_ERROR, parent=self)
+                return
+
+        try:
+            os.startfile(localpath)     # Windows: open in the default PDF application
+        except Exception as e:
+            LogError(f"Display PDF: could not open '{localpath}': {e}")
+            wx.MessageBox(f"Could not open '{fname}' in the default PDF viewer.", "Display PDF", wx.OK|wx.ICON_ERROR, parent=self)
+
+
+    # Open this fanzine's index page on fanac.org in the web browser. (In test mode, the test copy if there is one, else the real one.)
+    def OnPopupShowFIPInBrowser(self, event):
+        if self.CreatingNewFanzineSeries:
+            return
+        root=self.RootDir
+        realRoot=Settings().Get("Root directory", "fanzines")
+        if root.lower() != realRoot.lower() and not FTP().FileExists(f"/{root}/{self.ServerDir}/index.html"):
+            root=realRoot
+        webbrowser.open(f"https://www.fanac.org/{quote(root, safe='')}/{quote(self.ServerDir.strip(), safe='')}/")
 
 
     # ------------------
