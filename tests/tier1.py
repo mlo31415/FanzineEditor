@@ -1617,9 +1617,13 @@ def Tags() -> None:
     Dialogs.Answer=wx.ID_YES
     R.Check(any("master list of tags has been changed" in x for x in Dialogs.Questions), "closing asks about it", str(Dialogs.Questions))
     classicBefore=S.Get("/fanzines/Classic_Fanzines.html")
+    # Meanwhile another session added "Clubzine", and "Humor" was removed by hand
+    S.Put(tagsFile, "Clubzine, Fanhistory")
     m.OnUploadPressed(None)
-    R.Check(S.Get(tagsFile) == b"Fanhistory, Humor, Typo, Zines" and not m.NeedsSaving() and not m.GetTitle().rstrip().endswith("*"),
-            "Upload: the master list goes up, and nothing is left to upload", S.Get(tagsFile))
+    R.Check(S.Get(tagsFile) == b"Clubzine, Fanhistory, Typo, Zines" and MasterTags().Tags == ["Clubzine", "Fanhistory", "Typo", "Zines"]
+            and not m.NeedsSaving() and not m.GetTitle().rstrip().endswith("*"),
+            "Upload: this session's new tags are added to the server's list as it now is (another session's addition kept, "
+            "a tag removed by hand not put back), and nothing is left to upload", f"{S.Get(tagsFile)} {MasterTags().Tags}")
     R.Check(not S.Exists(f"/{T}/Classic_Fanzines.html") and S.Get("/fanzines/Classic_Fanzines.html") == classicBefore,
             "and the list of fanzines, unchanged, isn't rewritten")
     m.Destroy()

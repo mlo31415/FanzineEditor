@@ -13,12 +13,14 @@ from Log import Log, LogError
 class MasterTags:
     Filename="Master Tags List.txt"
     _tags: list[str]=[]
+    _added: list[str]=[]       # The tags this session has added (what an upload adds to the server's list)
     _edited: bool=False
 
     # Read the list from the server's root directory (e.g. "/fanzines"), creating an empty one if there is none.
     # Return False if it could be neither read nor created.
     def Load(self, rootDir: str) -> bool:
         MasterTags._edited=False
+        MasterTags._added=[]
         if not FTP().FileExists(f"{rootDir}/{MasterTags.Filename}"):
             Log(f"MasterTags.Load(): there is no {rootDir}/{MasterTags.Filename}, so an empty one is being created")
             MasterTags._tags=[]
@@ -31,20 +33,28 @@ class MasterTags:
         if s is None:
             LogError(f"MasterTags.Load(): could not read {rootDir}/{MasterTags.Filename} because: {FTP().LastMessage}")
             return False
-        MasterTags._tags=[]
-        for tag in SplitTags(s):
-            if not self.Contains(tag):
-                MasterTags._tags.append(tag)
-        MasterTags._tags.sort(key=lambda x: x.casefold())
+        MasterTags._tags=UniqueTags(SplitTags(s))
         Log(f"MasterTags.Load(): {len(MasterTags._tags)} tags read")
         return True
 
 
     # Upload the list to the server's root directory. Return False if that failed.
+    # FE is often left running for days, and other sessions -- or a hand edit -- may have changed the server's list since
+    # this one read it. So don't write our copy over theirs: re-read it and add just the tags this session has added.
     def Upload(self, rootDir: str) -> bool:
-        if not FTP().PutFileAsString(rootDir, MasterTags.Filename, ", ".join(MasterTags._tags)):
+        server: list[str]=[]
+        if FTP().FileExists(f"{rootDir}/{MasterTags.Filename}"):
+            s=FTP().GetFileAsString(rootDir, MasterTags.Filename)
+            if s is None:
+                LogError(f"MasterTags.Upload(): could not re-read {rootDir}/{MasterTags.Filename} because: {FTP().LastMessage}")
+                return False
+            server=SplitTags(s)
+        merged=UniqueTags(server+MasterTags._added)
+        if not FTP().PutFileAsString(rootDir, MasterTags.Filename, ", ".join(merged)):
             LogError(f"MasterTags.Upload(): could not upload {rootDir}/{MasterTags.Filename} because: {FTP().LastMessage}")
             return False
+        MasterTags._tags=merged
+        MasterTags._added=[]
         MasterTags._edited=False
         return True
 
@@ -78,9 +88,19 @@ class MasterTags:
             return
         MasterTags._tags.append(tag)
         MasterTags._tags.sort(key=lambda x: x.casefold())
+        MasterTags._added.append(tag)
         MasterTags._edited=True
 
 
 # Turn a comma-separated list of tags into a list, dropping blanks
 def SplitTags(s: str) -> list[str]:
     return [x.strip() for x in s.split(",") if x.strip() != ""]
+
+
+# One of each tag (ignoring case: the first spelling is kept), in alphabetical order
+def UniqueTags(tags: list[str]) -> list[str]:
+    unique: list[str]=[]
+    for tag in tags:
+        if tag.casefold() not in [x.casefold() for x in unique]:
+            unique.append(tag)
+    return sorted(unique, key=lambda x: x.casefold())
