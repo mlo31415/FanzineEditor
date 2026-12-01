@@ -1861,10 +1861,10 @@ def DisplayPdfAndShowFip() -> None:
     w.PopupMenu=lambda *a, **k: True      # (No real menu)
     items=[("---" if m.IsSeparator() else m.GetItemLabelText()) for m in w.m_GridPopup.GetMenuItems()]
     R.Check(items[-3:] == ["---", "Display PDF", "Show FIP in Browser"], "both items end the popup menu, after a divider", str(items[-4:]))
-    R.Check(items == ["Copy", "Paste", "Insert a Text Line", "Insert a Link line", "Insert a Row", "Delete Column", "Clear All Links",
-                      "Erase Selection", "Delete Row(s)", "Insert Column to Right", "Insert Column to Left", "Rename Column",
+    R.Check(items == ["Copy", "Paste", "Insert a Text Line", "Insert a Link line", "Insert a Row", "Insert Column to Right", "Insert Column to Left",
+                      "Delete Column", "Clear All Links", "Erase Selection", "Delete Row(s)", "Rename Column", "---",
                       "Sort on Selected Column", "Extract Scanner", "Tidy Up Columns", "Extract Editor", "Parse Date into separate columns",
-                      "Propagate Editor", "Merge Adjacent Rows", "Replace w/new PDF", "Replace URL", "Rename PDF on Server",
+                      "Propagate Editor", "---", "Merge Adjacent Rows", "Replace w/new PDF", "Replace URL", "Rename PDF on Server",
                       "Regenerate PDF Header", "Bring Page Up to Date", "Move to Different Fanzine", "Allow Editing", "---",
                       "Display PDF", "Show FIP in Browser"], "the whole popup menu, in order", str(items))
 
