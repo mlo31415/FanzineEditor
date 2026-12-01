@@ -831,6 +831,36 @@ class FanzinesEditorWindow(FanzinesGridGen):
         self.OpenFanzine(self._Datasource.Rows[irow][icol])
 
 
+    #-------------------
+    # A right-click on the list pops up what can be done to the fanzine clicked on: grayed out on an empty cell
+    def OnGridCellRightClick(self, event):
+        self._dataGrid.SaveClickLocation(event, "right")
+        self._popupFanzine=self.FanzineAt(event.GetRow(), event.GetCol())
+        for mi in self.m_FanzinesPopup.GetMenuItems():
+            mi.Enable(self._popupFanzine != "")
+        self.PopupMenu(self.m_FanzinesPopup)
+
+
+    # A right-click on the window outside the list: there's no fanzine for the menu to act on, so no menu
+    def FanzinesGridGenOnContextMenu(self, event):
+        pass
+
+
+    # The fanzine (its server directory) in a cell of the list, or "" if the cell is empty or outside the list
+    def FanzineAt(self, irow: int, icol: int) -> str:
+        if 0 <= irow < self.Datasource.NumRows and 0 <= icol < self.Datasource.NumCols:
+            return self.Datasource.Rows[irow][icol]
+        return ""
+
+
+    def OnPopupOpenFanzine(self, event):
+        self.OpenClickedCell(self._dataGrid.clickedColumn, self._dataGrid.clickedRow)
+
+
+    def OnPopupDeleteFanzine(self, event):
+        self.DeleteFanzine(self._popupFanzine)
+
+
     # Open a fanzine's index page for editing, and update the list from whatever was uploaded there
     def OpenFanzine(self, serverDir: str) -> None:
         with FanzineIndexPageWindow(None, serverDir=serverDir) as fipw:
@@ -942,21 +972,24 @@ class FanzinesEditorWindow(FanzinesGridGen):
             wx.MessageBox("No fanzine selected for deletion.", parent=self)
             return
         if type == "left":
-            selectedFanzine=self._dataGrid.Datasource.Rows[row][col]
+            self.DeleteFanzine(self._dataGrid.Datasource.Rows[row][col])
 
-            dlg=wx.MessageDialog(self, f"Really delete {selectedFanzine}?", "Delete fanzine?", wx.YES_NO|wx.ICON_QUESTION)
-            result=dlg.ShowModal()
-            dlg.Destroy()
-            if result == wx.ID_YES:
-                self._fanzinesList=[x for x in self._fanzinesList if x.ServerDir != selectedFanzine]
-                self._listChanges[selectedFanzine.lower()]=None
-                self._fanzinesList.sort(key=lambda cfl: cfl.ServerDir.casefold())
-                searchtext=self.tSearch.GetValue()
-                fanzinelist=self._fanzinesList
-                if searchtext != "":
-                    fanzinelist=[x for x in self._fanzinesList if searchtext.casefold().replace("_", " ") in x.ServerDir.casefold().replace("_", " ") or searchtext.casefold() in x.Name.MainName.casefold()]
-                self.Datasource.FanzineList=fanzinelist
-                self.RefreshWindow()
+
+    # Ask, then take a fanzine off the list (by its server directory)
+    def DeleteFanzine(self, selectedFanzine: str) -> None:
+        dlg=wx.MessageDialog(self, f"Really delete {selectedFanzine}?", "Delete fanzine?", wx.YES_NO|wx.ICON_QUESTION)
+        result=dlg.ShowModal()
+        dlg.Destroy()
+        if result == wx.ID_YES:
+            self._fanzinesList=[x for x in self._fanzinesList if x.ServerDir != selectedFanzine]
+            self._listChanges[selectedFanzine.lower()]=None
+            self._fanzinesList.sort(key=lambda cfl: cfl.ServerDir.casefold())
+            searchtext=self.tSearch.GetValue()
+            fanzinelist=self._fanzinesList
+            if searchtext != "":
+                fanzinelist=[x for x in self._fanzinesList if searchtext.casefold().replace("_", " ") in x.ServerDir.casefold().replace("_", " ") or searchtext.casefold() in x.Name.MainName.casefold()]
+            self.Datasource.FanzineList=fanzinelist
+            self.RefreshWindow()
 
 
     # ------------------
@@ -966,9 +999,7 @@ class FanzinesEditorWindow(FanzinesGridGen):
     # window which can pause or stop it once the file in progress is done. The list goes up at the end, recording it all.
     @GuardReentry
     def OnBringUpToDateClicked(self, event):
-        # (A fanzine whose PDFs have all been tried under this version, leaving only ones which can't be done, isn't tried again)
-        stale=[c for c in self._fanzinesList if (c.DonePdfVersion < PDF_HEADER_VERSION and c.TriedPdfVersion < PDF_HEADER_VERSION)
-               or c.DoneFipVersion < FIP_FORMAT_VERSION]
+        stale=[c for c in self._fanzinesList if self.IsStale(c)]
         if len(stale) == 0:
             hopeless=sum(1 for c in self._fanzinesList if c.DonePdfVersion < PDF_HEADER_VERSION)
             wx.MessageBox(f"All {len(self._fanzinesList)} fanzines are up to date"+
@@ -982,7 +1013,42 @@ class FanzinesEditorWindow(FanzinesGridGen):
                               wx.YES_NO|wx.ICON_QUESTION) as dlg:
             if dlg.ShowModal() != wx.ID_YES:
                 return
+        self.BringFanzinesUpToDate(stale)
 
+
+    # Whether Bring Up to Date has work to do on a fanzine. (One whose PDFs have all been tried under this version, leaving
+    # only ones which can't be done, isn't tried again.)
+    @staticmethod
+    def IsStale(c: ClassicFanzinesLine) -> bool:
+        return (c.DonePdfVersion < PDF_HEADER_VERSION and c.TriedPdfVersion < PDF_HEADER_VERSION) or c.DoneFipVersion < FIP_FORMAT_VERSION
+
+
+    # The right-click menu's Bring Up to Date: the same, for just the fanzine clicked on
+    @GuardReentry
+    def OnPopupBringFanzineUpToDate(self, event):
+        hits=[c for c in self._fanzinesList if c.ServerDir == self._popupFanzine]
+        if len(hits) == 0:
+            wx.MessageBox(f"'{self._popupFanzine}' isn't on the list of fanzines.", "Bring Up to Date", parent=self)
+            return
+        entry=hits[0]
+        if not self.IsStale(entry):
+            if entry.DonePdfVersion < PDF_HEADER_VERSION:
+                msg=(f"'{entry.ServerDir}' is up to date, except for PDFs which an earlier run found couldn't be brought up to date "
+                     f"(Bring Page Up to Date on its page tries them again).")
+            else:
+                msg=f"'{entry.ServerDir}' is already up to date."
+            wx.MessageBox(msg, "Bring Up to Date", parent=self)
+            return
+        with wx.MessageDialog(self, f"Bring '{entry.ServerDir}' up to date now?\n\nEvery PDF whose header isn't up to date is downloaded, "
+                                    f"re-done and uploaded again, and the page itself is re-written if need be.", "Bring Up to Date",
+                              wx.YES_NO|wx.ICON_QUESTION) as dlg:
+            if dlg.ShowModal() != wx.ID_YES:
+                return
+        self.BringFanzinesUpToDate([entry])
+
+
+    # Bring the given fanzines (Classic list entries) up to date under a progress window, then upload the list and report
+    def BringFanzinesUpToDate(self, stale: list[ClassicFanzinesLine]) -> None:
         problems: list[str]=[]
         brought=0       # Fanzines now completely up to date
         ctl=BringUpToDateProgress(self, "Bring Up to Date")
@@ -1023,8 +1089,11 @@ class FanzinesEditorWindow(FanzinesGridGen):
         # Record it all on the Classic list
         if self.NeedsSaving():
             self.OnUploadPressed(None)
-        msg=(f"{'Stopped part way. ' if stopped else ''}{brought} of the {len(stale)} fanzines which weren't up to date now are."
-             f"{' Start Bring Up to Date again to carry on.' if stopped else ''}")
+        if len(stale) == 1:
+            done=f"'{stale[0].ServerDir}' {'is now' if brought else 'is not yet fully'} up to date."
+        else:
+            done=f"{brought} of the {len(stale)} fanzines which weren't up to date now are."
+        msg=f"{'Stopped part way. ' if stopped else ''}{done}{' Start Bring Up to Date again to carry on.' if stopped else ''}"
         if self.NeedsSaving():
             msg+="\n\nThe list of fanzines could not be uploaded, so this isn't recorded on it yet: upload it before closing."
         if problems:

@@ -4193,6 +4193,53 @@
           </object>
         </object>
       </object>
+      <object class="wxMenu" expanded="true">
+        <property name="label">MyMenu</property>
+        <property name="name">m_FanzinesPopup</property>
+        <property name="permission">protected</property>
+        <object class="wxMenuItem" expanded="false">
+          <property name="bitmap"></property>
+          <property name="checked">0</property>
+          <property name="enabled">1</property>
+          <property name="help">Open this fanzine&apos;s index page for editing.</property>
+          <property name="id">wxID_ANY</property>
+          <property name="kind">wxITEM_NORMAL</property>
+          <property name="label">Open</property>
+          <property name="name">m_menuItemFanzineOpen</property>
+          <property name="permission">none</property>
+          <property name="shortcut"></property>
+          <property name="unchecked_bitmap"></property>
+          <event name="OnMenuSelection">OnPopupOpenFanzine</event>
+        </object>
+        <object class="wxMenuItem" expanded="false">
+          <property name="bitmap"></property>
+          <property name="checked">0</property>
+          <property name="enabled">1</property>
+          <property name="help">Take this fanzine off the list of fanzines.</property>
+          <property name="id">wxID_ANY</property>
+          <property name="kind">wxITEM_NORMAL</property>
+          <property name="label">Delete Fanzine</property>
+          <property name="name">m_menuItemFanzineDelete</property>
+          <property name="permission">none</property>
+          <property name="shortcut"></property>
+          <property name="unchecked_bitmap"></property>
+          <event name="OnMenuSelection">OnPopupDeleteFanzine</event>
+        </object>
+        <object class="wxMenuItem" expanded="false">
+          <property name="bitmap"></property>
+          <property name="checked">0</property>
+          <property name="enabled">1</property>
+          <property name="help">Bring this fanzine&apos;s PDFs and index page up to date.</property>
+          <property name="id">wxID_ANY</property>
+          <property name="kind">wxITEM_NORMAL</property>
+          <property name="label">Bring Up to Date</property>
+          <property name="name">m_menuItemFanzineBringUpToDate</property>
+          <property name="permission">none</property>
+          <property name="shortcut"></property>
+          <property name="unchecked_bitmap"></property>
+          <event name="OnMenuSelection">OnPopupBringFanzineUpToDate</event>
+        </object>
+      </object>
     </object>
   </object>
 </wxFormBuilder_Project>

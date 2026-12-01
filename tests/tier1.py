@@ -1987,7 +1987,91 @@ def DisplayPdfAndShowFip() -> None:
 
 
 # ======================================================================================================================
-for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, BringEverythingUpToDate, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement, DisplayPdfAndShowFip):
+def MainWindowMenu() -> None:
+    R.Section("The main window's right-click menu: Open, Delete Fanzine, Bring Up to Date (mlo, 2026-12-01)")
+    import BringUpToDateProgress as BUTDP
+    class QuietProgress(BUTDP.BringUpToDateProgress):        # Never shown
+        def Show(self, *a, **k): return True
+        def LogItem(self, text): pass
+    class Click:
+        def __init__(self, row: int, col: int): self._row, self._col=row, col
+        def GetRow(self): return self._row
+        def GetCol(self): return self._col
+        def Skip(self): pass
+    realProgress=FE.BringUpToDateProgress
+    FE.BringUpToDateProgress=QuietProgress
+    try:
+        S=FreshServer()
+        m=FE.FanzinesEditorWindow(None)
+        popups=[]
+        m.PopupMenu=lambda *a, **k: popups.append(1)       # (No real menu)
+        items=[mi.GetItemLabelText() for mi in m.m_FanzinesPopup.GetMenuItems()]
+        R.Check(items == ["Open", "Delete Fanzine", "Bring Up to Date"], "the menu: Open, Delete Fanzine, Bring Up to Date", str(items))
+        def Enabled() -> list[bool]: return [mi.IsEnabled() for mi in m.m_FanzinesPopup.GetMenuItems()]
+        def Where(name: str) -> tuple[int, int]:
+            for irow, row in enumerate(m.Datasource.Rows):
+                for icol in range(m.Datasource.NumCols):
+                    if row[icol] == name:
+                        return irow, icol
+            return -1, -1
+
+        # Which fanzine: the one clicked on; an empty cell or one outside the list grays the menu out
+        target=sorted(FIXTURE_DIRS)[0]
+        irow, icol=Where(target)
+        m.OnGridCellRightClick(Click(irow, icol))
+        R.Check(all(Enabled()) and m._popupFanzine == target and popups == [1], "on a fanzine: all three offered, for that fanzine", f"{m._popupFanzine} {Enabled()}")
+        n=len(m.Datasource.FanzineList)
+        if n%m.Datasource.NumCols:
+            m.OnGridCellRightClick(Click(m.Datasource.NumRows-1, m.Datasource.NumCols-1))
+            R.Check(not any(Enabled()), "on an empty cell after the last fanzine: all grayed out", str(Enabled()))
+        m.OnGridCellRightClick(Click(m.Datasource.NumRows+3, 0))
+        R.Check(not any(Enabled()), "below the list: all grayed out", str(Enabled()))
+        m.FanzinesGridGenOnContextMenu(None)
+        R.Check(len(popups) == 3, "on the window outside the list: no menu at all", str(len(popups)))
+
+        # Open opens the fanzine clicked on
+        opened=[]
+        realOpen=m.OpenFanzine
+        m.OpenFanzine=lambda sd: opened.append(sd)
+        m.OnGridCellRightClick(Click(irow, icol))
+        m.OnPopupOpenFanzine(None)
+        m.OpenFanzine=realOpen
+        R.Check(opened == [target], "Open opens it", str(opened))
+
+        # Bring Up to Date: just that fanzine, after asking
+        Dialogs.Clear()
+        m.OnGridCellRightClick(Click(irow, icol))
+        m.OnPopupBringFanzineUpToDate(None)
+        back={c.ServerDir: c for c in FE.GetClassicFanzinesList()}
+        others=[d for d in FIXTURE_DIRS if d != target]
+        R.Check(Dialogs.Questions and f"Bring '{target}' up to date now?" in Dialogs.Questions[0], "Bring Up to Date asks first, naming it", str(Dialogs.Questions))
+        R.Check(back[target].DonePdfVersion == FIP.PDF_HEADER_VERSION and back[target].DoneFipVersion == FIP.FIP_FORMAT_VERSION,
+                "it's brought up to date, and the list (uploaded) says so", str((back[target].DonePdfVersion, back[target].DoneFipVersion)))
+        R.Check(all(back[d].DonePdfVersion < FIP.PDF_HEADER_VERSION for d in others), "no other fanzine is touched",
+                str({d: back[d].DonePdfVersion for d in others}))
+        R.Check(Dialogs.Messages and f"'{target}' is now up to date." in Dialogs.Messages[-1], "and says so, by name", str(Dialogs.Messages[-1:]))
+        Dialogs.Clear()
+        m.OnPopupBringFanzineUpToDate(None)
+        R.Check(not Dialogs.Questions and Dialogs.Messages and f"'{target}' is already up to date." in Dialogs.Messages[-1],
+                "again: already up to date, nothing asked or done", str(Dialogs.Messages))
+
+        # Delete Fanzine: asks, then takes it off the list; answering No leaves it
+        Dialogs.Clear()
+        Dialogs.Answer=wx.ID_NO
+        m.OnPopupDeleteFanzine(None)
+        R.Check(Dialogs.Questions == [f"Really delete {target}?"] and target in [c.ServerDir for c in m._fanzinesList], "Delete asks; No keeps it",
+                str(Dialogs.Questions))
+        Dialogs.Answer=wx.ID_YES
+        m.OnPopupDeleteFanzine(None)
+        R.Check(target not in [c.ServerDir for c in m._fanzinesList] and target not in m.Datasource.ServerDirs and m.NeedsSaving(),
+                "Yes takes it off the list (to go when the list is uploaded)", str(m.Datasource.ServerDirs))
+        m.Destroy()
+    finally:
+        FE.BringUpToDateProgress=realProgress
+        Dialogs.Answer=wx.ID_YES
+
+
+for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, BringEverythingUpToDate, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement, DisplayPdfAndShowFip, MainWindowMenu):
     try:
         group()
     except Exception:

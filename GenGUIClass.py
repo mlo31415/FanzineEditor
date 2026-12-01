@@ -832,6 +832,18 @@ class FanzinesGridGen ( wx.Frame ):
 
 		self.SetSizer( bSizer3 )
 		self.Layout()
+		self.m_FanzinesPopup = wx.Menu()
+		self.m_menuItemFanzineOpen = wx.MenuItem( self.m_FanzinesPopup, wx.ID_ANY, u"Open", u"Open this fanzine's index page for editing.", wx.ITEM_NORMAL )
+		self.m_FanzinesPopup.Append( self.m_menuItemFanzineOpen )
+
+		self.m_menuItemFanzineDelete = wx.MenuItem( self.m_FanzinesPopup, wx.ID_ANY, u"Delete Fanzine", u"Take this fanzine off the list of fanzines.", wx.ITEM_NORMAL )
+		self.m_FanzinesPopup.Append( self.m_menuItemFanzineDelete )
+
+		self.m_menuItemFanzineBringUpToDate = wx.MenuItem( self.m_FanzinesPopup, wx.ID_ANY, u"Bring Up to Date", u"Bring this fanzine's PDFs and index page up to date.", wx.ITEM_NORMAL )
+		self.m_FanzinesPopup.Append( self.m_menuItemFanzineBringUpToDate )
+
+		self.Bind( wx.EVT_RIGHT_DOWN, self.FanzinesGridGenOnContextMenu )
+
 
 		self.Centre( wx.BOTH )
 
@@ -848,6 +860,9 @@ class FanzinesGridGen ( wx.Frame ):
 		self.wxGrid.Bind( wx.grid.EVT_GRID_CELL_LEFT_CLICK, self.OnGridCellLeftClick )
 		self.wxGrid.Bind( wx.grid.EVT_GRID_CELL_LEFT_DCLICK, self.OnGridCellDoubleClick )
 		self.wxGrid.Bind( wx.grid.EVT_GRID_CELL_RIGHT_CLICK, self.OnGridCellRightClick )
+		self.Bind( wx.EVT_MENU, self.OnPopupOpenFanzine, id = self.m_menuItemFanzineOpen.GetId() )
+		self.Bind( wx.EVT_MENU, self.OnPopupDeleteFanzine, id = self.m_menuItemFanzineDelete.GetId() )
+		self.Bind( wx.EVT_MENU, self.OnPopupBringFanzineUpToDate, id = self.m_menuItemFanzineBringUpToDate.GetId() )
 
 	def __del__( self ):
 		pass
@@ -889,5 +904,17 @@ class FanzinesGridGen ( wx.Frame ):
 
 	def OnGridCellRightClick( self, event ):
 		event.Skip()
+
+	def OnPopupOpenFanzine( self, event ):
+		event.Skip()
+
+	def OnPopupDeleteFanzine( self, event ):
+		event.Skip()
+
+	def OnPopupBringFanzineUpToDate( self, event ):
+		event.Skip()
+
+	def FanzinesGridGenOnContextMenu( self, event ):
+		self.PopupMenu( self.m_FanzinesPopup, event.GetPosition() )
 
 
