@@ -362,14 +362,14 @@ class FanzineIndexPageEditGen ( wx.Dialog ):
 		self.m_menuItemPopupPaste = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Paste", wx.EmptyString, wx.ITEM_NORMAL )
 		self.m_GridPopup.Append( self.m_menuItemPopupPaste )
 
-		self.m_menuItemPopupEraseSelection = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Erase Selection", u"Erase (but do not delete) the selected cells.", wx.ITEM_NORMAL )
-		self.m_GridPopup.Append( self.m_menuItemPopupEraseSelection )
-
 		self.m_menuItemPopupInsertText = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Insert a Text Line", u"Insert a new text line at the selected location.", wx.ITEM_NORMAL )
 		self.m_GridPopup.Append( self.m_menuItemPopupInsertText )
 
 		self.m_menuItemInsertLinkLine = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Insert a Link line", u"Insert a link at the selected row.", wx.ITEM_NORMAL )
 		self.m_GridPopup.Append( self.m_menuItemInsertLinkLine )
+
+		self.m_menuItemPopupInsertRow = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Insert a Row", wx.EmptyString, wx.ITEM_NORMAL )
+		self.m_GridPopup.Append( self.m_menuItemPopupInsertRow )
 
 		self.m_menuItemPopupDelCol = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Delete Column", wx.EmptyString, wx.ITEM_NORMAL )
 		self.m_GridPopup.Append( self.m_menuItemPopupDelCol )
@@ -377,11 +377,11 @@ class FanzineIndexPageEditGen ( wx.Dialog ):
 		self.m_menuItemClearAllLinks = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Clear All Links", u"Remove hyperlinks from selected row.", wx.ITEM_NORMAL )
 		self.m_GridPopup.Append( self.m_menuItemClearAllLinks )
 
+		self.m_menuItemPopupEraseSelection = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Erase Selection", u"Erase (but do not delete) the selected cells.", wx.ITEM_NORMAL )
+		self.m_GridPopup.Append( self.m_menuItemPopupEraseSelection )
+
 		self.m_menuItemPopupDelRow = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Delete Row(s)", wx.EmptyString, wx.ITEM_NORMAL )
 		self.m_GridPopup.Append( self.m_menuItemPopupDelRow )
-
-		self.m_menuItemPopupInsertRow = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Insert a Row", wx.EmptyString, wx.ITEM_NORMAL )
-		self.m_GridPopup.Append( self.m_menuItemPopupInsertRow )
 
 		self.m_menuItemPopupInsertColRight = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Insert Column to Right", wx.EmptyString, wx.ITEM_NORMAL )
 		self.m_GridPopup.Append( self.m_menuItemPopupInsertColRight )
@@ -473,13 +473,13 @@ class FanzineIndexPageEditGen ( wx.Dialog ):
 		self.wxGrid.Bind( wx.EVT_LEFT_DOWN, self.OnGridCellLeftDown )
 		self.Bind( wx.EVT_MENU, self.OnPopupCopy, id = self.m_menuItemPopupCopy.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupPaste, id = self.m_menuItemPopupPaste.GetId() )
-		self.Bind( wx.EVT_MENU, self.OnPopupEraseSelection, id = self.m_menuItemPopupEraseSelection.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupInsertText, id = self.m_menuItemPopupInsertText.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupInsertLinkLine, id = self.m_menuItemInsertLinkLine.GetId() )
+		self.Bind( wx.EVT_MENU, self.OnPopupInsertRow, id = self.m_menuItemPopupInsertRow.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupDelCol, id = self.m_menuItemPopupDelCol.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupClearAllLinks, id = self.m_menuItemClearAllLinks.GetId() )
+		self.Bind( wx.EVT_MENU, self.OnPopupEraseSelection, id = self.m_menuItemPopupEraseSelection.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupDelRow, id = self.m_menuItemPopupDelRow.GetId() )
-		self.Bind( wx.EVT_MENU, self.OnPopupInsertRow, id = self.m_menuItemPopupInsertRow.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupInsertColRight, id = self.m_menuItemPopupInsertColRight.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupInsertColLeft, id = self.m_menuItemPopupInsertColLeft.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupRenameCol, id = self.m_menuItemPopupRenameCol.GetId() )
@@ -608,13 +608,13 @@ class FanzineIndexPageEditGen ( wx.Dialog ):
 	def OnPopupPaste( self, event ):
 		event.Skip()
 
-	def OnPopupEraseSelection( self, event ):
-		event.Skip()
-
 	def OnPopupInsertText( self, event ):
 		event.Skip()
 
 	def OnPopupInsertLinkLine( self, event ):
+		event.Skip()
+
+	def OnPopupInsertRow( self, event ):
 		event.Skip()
 
 	def OnPopupDelCol( self, event ):
@@ -623,10 +623,10 @@ class FanzineIndexPageEditGen ( wx.Dialog ):
 	def OnPopupClearAllLinks( self, event ):
 		event.Skip()
 
-	def OnPopupDelRow( self, event ):
+	def OnPopupEraseSelection( self, event ):
 		event.Skip()
 
-	def OnPopupInsertRow( self, event ):
+	def OnPopupDelRow( self, event ):
 		event.Skip()
 
 	def OnPopupInsertColRight( self, event ):
