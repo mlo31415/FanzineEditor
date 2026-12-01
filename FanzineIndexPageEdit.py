@@ -307,20 +307,6 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
         self.m_toolBarTop.InsertControl(self.m_toolBarTop.GetToolPos(self.bClose.GetId())+1, self.tUploadNote)
         self.m_toolBarTop.Realize()
 
-        # "Replace URL" goes after "Replace w/new PDF" in the grid's popup menu. (Added here, like the note above, rather than
-        # in the wxFormBuilder project.)
-        _, pos=self.m_GridPopup.FindChildItem(self.m_menuItemPopupReplace.GetId())
-        self.m_menuItemPopupReplaceURL=self.m_GridPopup.Insert(pos+1, wx.ID_ANY, "Replace URL",
-                                                               "Link this row to a page or file somewhere else, instead of to a PDF of its own.")
-        self.Bind(wx.EVT_MENU, self.OnPopupReplaceURL, self.m_menuItemPopupReplaceURL)
-
-        # "Display PDF" (the clicked row's PDF) and "Show FIP in Browser" (the whole page) go at the bottom of the popup menu
-        self.m_GridPopup.AppendSeparator()
-        self.m_menuItemPopupDisplayPDF=self.m_GridPopup.Append(wx.ID_ANY, "Display PDF",
-                                                               "Open this row's PDF in the default PDF viewer, downloading it from the server if needed.")
-        self.Bind(wx.EVT_MENU, self.OnPopupDisplayPDF, self.m_menuItemPopupDisplayPDF)
-        self.m_menuItemPopupShowFIP=self.m_GridPopup.Append(wx.ID_ANY, "Show FIP in Browser", "Open this fanzine's index page on fanac.org in the web browser.")
-        self.Bind(wx.EVT_MENU, self.OnPopupShowFIPInBrowser, self.m_menuItemPopupShowFIP)
         # A right-click on the dialog's background pops the menu up too (see FanzineIndexPageEditGenOnContextMenu); so does one on a label
         for child in self.GetChildren():
             if isinstance(child, wx.StaticText):

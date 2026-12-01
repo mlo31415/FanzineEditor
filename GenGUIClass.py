@@ -420,6 +420,9 @@ class FanzineIndexPageEditGen ( wx.Dialog ):
 		self.m_menuItemPopupReplace = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Replace w/new PDF", wx.EmptyString, wx.ITEM_NORMAL )
 		self.m_GridPopup.Append( self.m_menuItemPopupReplace )
 
+		self.m_menuItemPopupReplaceURL = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Replace URL", u"Link this row to a page or file somewhere else, instead of to a PDF of its own.", wx.ITEM_NORMAL )
+		self.m_GridPopup.Append( self.m_menuItemPopupReplaceURL )
+
 		self.m_menuItemPopupRenamePDF = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Rename PDF on Server", wx.EmptyString, wx.ITEM_NORMAL )
 		self.m_GridPopup.Append( self.m_menuItemPopupRenamePDF )
 
@@ -434,6 +437,14 @@ class FanzineIndexPageEditGen ( wx.Dialog ):
 
 		self.m_menuItemAllowEditing = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Allow Editing", wx.EmptyString, wx.ITEM_NORMAL )
 		self.m_GridPopup.Append( self.m_menuItemAllowEditing )
+
+		self.m_GridPopup.AppendSeparator()
+
+		self.m_menuItemPopupDisplayPDF = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Display PDF", u"Open this row's PDF in the default PDF viewer, downloading it from the server if needed.", wx.ITEM_NORMAL )
+		self.m_GridPopup.Append( self.m_menuItemPopupDisplayPDF )
+
+		self.m_menuItemPopupShowFIP = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Show FIP in Browser", u"Open this fanzine's index page on fanac.org in the web browser.", wx.ITEM_NORMAL )
+		self.m_GridPopup.Append( self.m_menuItemPopupShowFIP )
 
 		self.Bind( wx.EVT_RIGHT_DOWN, self.FanzineIndexPageEditGenOnContextMenu )
 
@@ -495,11 +506,14 @@ class FanzineIndexPageEditGen ( wx.Dialog ):
 		self.Bind( wx.EVT_MENU, self.OnPopupPropagateEditor, id = self.m_menuItemPopupPropagateEditor.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupMergeRows, id = self.m_menuItemPopupMergeRows.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupReplace, id = self.m_menuItemPopupReplace.GetId() )
+		self.Bind( wx.EVT_MENU, self.OnPopupReplaceURL, id = self.m_menuItemPopupReplaceURL.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupRenamePDF, id = self.m_menuItemPopupRenamePDF.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupRegeneratePDFHeader, id = self.m_menuItemPopupRegenPDFHeader.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupBringPageUpToDate, id = self.m_menuItemPopupBringPageUpToDate.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupMoveToFanzine, id = self.m_menuItemPopupMoveToFanzine.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupAllowEditing, id = self.m_menuItemAllowEditing.GetId() )
+		self.Bind( wx.EVT_MENU, self.OnPopupDisplayPDF, id = self.m_menuItemPopupDisplayPDF.GetId() )
+		self.Bind( wx.EVT_MENU, self.OnPopupShowFIPInBrowser, id = self.m_menuItemPopupShowFIP.GetId() )
 
 	def __del__( self ):
 		pass
@@ -666,6 +680,9 @@ class FanzineIndexPageEditGen ( wx.Dialog ):
 	def OnPopupReplace( self, event ):
 		event.Skip()
 
+	def OnPopupReplaceURL( self, event ):
+		event.Skip()
+
 	def OnPopupRenamePDF( self, event ):
 		event.Skip()
 
@@ -679,6 +696,12 @@ class FanzineIndexPageEditGen ( wx.Dialog ):
 		event.Skip()
 
 	def OnPopupAllowEditing( self, event ):
+		event.Skip()
+
+	def OnPopupDisplayPDF( self, event ):
+		event.Skip()
+
+	def OnPopupShowFIPInBrowser( self, event ):
 		event.Skip()
 
 	def FanzineIndexPageEditGenOnContextMenu( self, event ):

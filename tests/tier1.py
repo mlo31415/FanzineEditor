@@ -1868,6 +1868,26 @@ def DisplayPdfAndShowFip() -> None:
                       "Regenerate PDF Header", "Bring Page Up to Date", "Move to Different Fanzine", "Allow Editing", "---",
                       "Display PDF", "Show FIP in Browser"], "the whole popup menu, in order", str(items))
 
+    # The items once built in code are now in the form: choosing each reaches FE's own handler (not the generated stub)
+    import GenGUIClass
+    moved=[("m_menuItemPopupReplaceURL", "OnPopupReplaceURL"), ("m_menuItemPopupDisplayPDF", "OnPopupDisplayPDF"),
+           ("m_menuItemPopupShowFIP", "OnPopupShowFIPInBrowser")]
+    for var, h in moved:
+        R.Check(getattr(FIP.FanzineIndexPageWindow, h) is not getattr(GenGUIClass.FanzineIndexPageEditGen, h), f"{h} is FE's own handler")
+    real={h: getattr(FIP.FanzineIndexPageWindow, h) for var, h in moved}
+    fired=[]
+    try:
+        for var, h in moved:        # (Recorders in their place: the generated code binds self.<handler> when the window is made)
+            setattr(FIP.FanzineIndexPageWindow, h, lambda self, e, h=h: fired.append(h))
+        w2=OpenPage("Apollo")
+        for var, h in moved:
+            w2.ProcessEvent(wx.CommandEvent(wx.wxEVT_MENU, getattr(w2, var).GetId()))
+        w2.Destroy()
+    finally:
+        for h, fn in real.items():
+            setattr(FIP.FanzineIndexPageWindow, h, fn)
+    R.Check(fired == [h for var, h in moved], "choosing Replace URL, Display PDF and Show FIP reaches their handlers", str(fired))
+
     def Enabled(irow: int, icol: int, background: bool=False) -> set[str]:
         for mi in w.m_GridPopup.GetMenuItems():
             mi.Enable(True)     # (Whatever the last popup left: every handler must decide afresh)

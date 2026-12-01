@@ -3162,6 +3162,20 @@
           <property name="bitmap"></property>
           <property name="checked">0</property>
           <property name="enabled">1</property>
+          <property name="help">Link this row to a page or file somewhere else, instead of to a PDF of its own.</property>
+          <property name="id">wxID_ANY</property>
+          <property name="kind">wxITEM_NORMAL</property>
+          <property name="label">Replace URL</property>
+          <property name="name">m_menuItemPopupReplaceURL</property>
+          <property name="permission">none</property>
+          <property name="shortcut"></property>
+          <property name="unchecked_bitmap"></property>
+          <event name="OnMenuSelection">OnPopupReplaceURL</event>
+        </object>
+        <object class="wxMenuItem" expanded="false">
+          <property name="bitmap"></property>
+          <property name="checked">0</property>
+          <property name="enabled">1</property>
           <property name="help"></property>
           <property name="id">wxID_ANY</property>
           <property name="kind">wxITEM_NORMAL</property>
@@ -3227,6 +3241,36 @@
           <property name="shortcut"></property>
           <property name="unchecked_bitmap"></property>
           <event name="OnMenuSelection">OnPopupAllowEditing</event>
+        </object>
+        <object class="separator" expanded="0">
+        </object>
+        <object class="wxMenuItem" expanded="false">
+          <property name="bitmap"></property>
+          <property name="checked">0</property>
+          <property name="enabled">1</property>
+          <property name="help">Open this row&apos;s PDF in the default PDF viewer, downloading it from the server if needed.</property>
+          <property name="id">wxID_ANY</property>
+          <property name="kind">wxITEM_NORMAL</property>
+          <property name="label">Display PDF</property>
+          <property name="name">m_menuItemPopupDisplayPDF</property>
+          <property name="permission">none</property>
+          <property name="shortcut"></property>
+          <property name="unchecked_bitmap"></property>
+          <event name="OnMenuSelection">OnPopupDisplayPDF</event>
+        </object>
+        <object class="wxMenuItem" expanded="false">
+          <property name="bitmap"></property>
+          <property name="checked">0</property>
+          <property name="enabled">1</property>
+          <property name="help">Open this fanzine&apos;s index page on fanac.org in the web browser.</property>
+          <property name="id">wxID_ANY</property>
+          <property name="kind">wxITEM_NORMAL</property>
+          <property name="label">Show FIP in Browser</property>
+          <property name="name">m_menuItemPopupShowFIP</property>
+          <property name="permission">none</property>
+          <property name="shortcut"></property>
+          <property name="unchecked_bitmap"></property>
+          <event name="OnMenuSelection">OnPopupShowFIPInBrowser</event>
         </object>
       </object>
     </object>
