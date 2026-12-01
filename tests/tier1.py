@@ -1894,6 +1894,36 @@ def DisplayPdfAndShowFip() -> None:
     w.CreatingNewFanzineSeries=False
     R.Check(got == set(), "a new fanzine not yet on the server: no Show FIP", str(sorted(got)))
 
+    # A column-header click has no row (clickedRow == -1): the row-based items must not be judged on the last row
+    last=w.Datasource.Rows[-1]
+    saved=last[1]
+    last[1]=f'<a href="https://example.org/">{saved}</a>'      # (The last row now qualifies for all three)
+    R.Check(last.IsNormalRow and w.RowServerFilename(last).lower().endswith(".pdf"), "(setup: the last row is a PDF issue row with a link)")
+    got=Enabled(w.Datasource.NumRows-1, 1)
+    R.Check({"Replace URL", "Regenerate PDF Header", "Clear All Links"} <= got, "the last row itself offers Replace URL, Regenerate PDF Header, Clear All Links",
+            str(sorted(got)))
+    for mi in w.m_GridPopup.GetMenuItems():
+        mi.Enable(False)
+    w._dataGrid.clickedRow, w._dataGrid.clickedColumn=-1, 1
+    w.RMBHandler(None, False)       # (As OnGridLabelRightClick calls it)
+    got={m.GetItemLabelText() for m in w.m_GridPopup.GetMenuItems() if m.IsEnabled() and not m.IsSeparator()}
+    R.Check(not got & {"Replace URL", "Regenerate PDF Header", "Clear All Links"}, "a column header offers none of the row-based items", str(sorted(got)))
+    R.Check("Rename Column" in got, "a column header still offers Rename Column", str(sorted(got)))
+
+    # Clear All Links is offered on a row with a link in any cell, and not on one without
+    got=Enabled(w.Datasource.NumRows-1, 0)
+    R.Check("Clear All Links" in got, "Clear All Links: offered on a row with a link (clicked in another column)", str(sorted(got)))
+    last[1]=saved
+    plain=[i for i, r in enumerate(w.Datasource.Rows) if all(FIP.FindLinkInString(c)[1] == "" for c in r.Cells)]
+    if plain:
+        got=Enabled(plain[0], 1)
+        R.Check("Clear All Links" not in got, "Clear All Links: not offered on a row without links", str(sorted(got)))
+    w._dataGrid.clickedRow, w._dataGrid.clickedColumn=w.Datasource.NumRows-1, 1
+    last[1]=f'Issue <a href="https://example.org/a.html">one</a> here'
+    w.OnPopupClearAllLinks(None)
+    R.Check(last[1] == "Issue one here", "Clear All Links strips the link and keeps its text", last[1])
+    last[1]=saved
+
     opened=[]
     realStart, realOpen=os.startfile, FIP.webbrowser.open
     os.startfile=lambda p, *a, **k: opened.append(p)

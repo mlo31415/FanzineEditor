@@ -2240,13 +2240,20 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
                 if IsLocalFilename(self.Datasource.Rows[irow][0]) and ".pdf" in self.Datasource.Rows[irow][0].lower():
                     Enable("Rename PDF on Server")
 
-        # Any issue row can be linked to somewhere else (clicked anywhere in the row)
-        if self.Datasource.Rows[self._dataGrid.clickedRow].IsNormalRow:
-            Enable("Replace URL")
+        # The row-based items need a row: a column-header click has clickedRow == -1 (which would index the last row)
+        if self._dataGrid.clickedRow >= 0:
+            row=self.Datasource.Rows[self._dataGrid.clickedRow]
+            # Any issue row can be linked to somewhere else (clicked anywhere in the row)
+            if row.IsNormalRow:
+                Enable("Replace URL")
 
-        # A row whose file is a PDF can have its PDF's metadata and header regenerated (clicked anywhere in the row)
-        if self.RowServerFilename(self.Datasource.Rows[self._dataGrid.clickedRow]).lower().endswith(".pdf"):
-            Enable("Regenerate PDF Header")
+            # A row whose file is a PDF can have its PDF's metadata and header regenerated (clicked anywhere in the row)
+            if self.RowServerFilename(row).lower().endswith(".pdf"):
+                Enable("Regenerate PDF Header")
+
+            # A row with a hyperlink in any of its cells can have them all removed (clicked anywhere in the row)
+            if any(FindLinkInString(cell)[1] != "" for cell in row.Cells):
+                Enable("Clear All Links")
 
         # The whole page's PDFs can be brought up to date once the page is on the server
         if not self.CreatingNewFanzineSeries:
