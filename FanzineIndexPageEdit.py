@@ -3002,6 +3002,9 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
                 problems.append(f"{self.ServerDir}: its page could not be backed up, so it wasn't re-written ({FTP().LastMessage})")
                 self.CFL=None
                 return problems
+            # A page with no Updated date of its own gets the Classic list's for it, rather than today's
+            if not (isinstance(self.Datasource.Updated.Date, datetime) and self.Datasource.Updated.Date.year > 1900) and entry._updated is not None:
+                self.Datasource.Updated=entry.Updated
             if not self.Datasource.PutFanzineIndexPage(self.RootDir, self.ServerDir, keepUpdated=True):
                 problems.append(f"{self.ServerDir}: its page could not be uploaded")
                 self.CFL=None

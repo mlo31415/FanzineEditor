@@ -668,6 +668,17 @@ def BringEverythingUpToDate() -> None:
                 f"{ {d: back[d].DonePdfVersion for d in FIXTURE_DIRS} } {Dialogs.Messages[-1:]}")
         m.Destroy()
 
+        # A page with no Updated date of its own gets the Classic list's for it (not today's)
+        S=FreshServer()
+        nodate=list(FIXTURE_DIRS)[1]
+        S.Put(f"/fanzines/{nodate}/index.html", re.sub(r"Updated\s+[A-Z][a-z]+\s+\d{1,2},\s+\d{4}", "Updated recently",
+                                                       S.GetText(f"/fanzines/{nodate}/index.html")))
+        m=FE.FanzinesEditorWindow(None)
+        Run(m)
+        R.Check(PageUpdated(Page(nodate)) == "March 03, 2020", "a page with no Updated date of its own gets the list's when it's re-written",
+                PageUpdated(Page(nodate)))
+        m.Destroy()
+
         # PDFs which can't be done however often they're tried (missing, not a PDF) aren't tried again on later runs;
         # one which failed in a way that might go away (an upload) is
         S=FreshServer()
