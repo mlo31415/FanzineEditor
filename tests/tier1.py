@@ -28,6 +28,7 @@ from ClassicFanzinesLine import ClassicFanzinesLine, ClassicFanzinesDate
 from DeltaTracker import DeltaTracker
 from FanzineIndexPageTableRow import FanzineIndexPageTableRow
 from FanzineNames import FanzineNames
+from FilenameParser import ParseFilename, KnownNames
 from Settings import Settings
 from WxDataGrid import ColDefinitionsList, ColDefinition
 
@@ -2071,7 +2072,100 @@ def MainWindowMenu() -> None:
         Dialogs.Answer=wx.ID_YES
 
 
-for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, BringEverythingUpToDate, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement, DisplayPdfAndShowFip, MainWindowMenu):
+# ======================================================================================================================
+# Filling in a new issue's cells from its filename (FilenameParser; mlo, 2026-12-02). The names table here is made up,
+# so the checks don't depend on Fancy 3's real list -- each name is there to exercise one rule.
+_testNames=["Quentin Zabriskie", "Quentin R. Zabriskie (Ohio)",     # Middle initials: one person, so "Zabriskie" expands
+            "Zelda Fopp",                                           # "Fopp Zelda" reversed because "Zelda Fopp" is in the table
+            "Morton Plimsoll",                                      # The only Plimsoll: "Plimsoll" expands
+            "Ermintrude Ashby", "Ermintrude Coles",                 # Ermintrude: typically a first name...
+            "Ned Quackenbush", "Olive Quackenbush",                 # ...and Quackenbush a last name (two of them: no expansion)
+            "Hortense Vole", "Hortense Vole (UK)"]                  # A disambiguated duplicate is the same name
+
+def FilenameDecoding() -> None:
+    R.Section("Decoding a filename (FilenameParser)")
+    kn=KnownNames(_testNames)
+    def Got(pf, *fields) -> tuple:
+        return tuple(getattr(pf, f) for f in fields)
+    for filename, fields, want, why in (
+        ("Gorgonzola Gazette #12 Zabriskie 1971-05 FAPA 135 US.pdf", ("DisplayText", "Series", "Issue", "Whole", "Month", "Year", "Editor", "Mailing", "Country"),
+            ("Gorgonzola Gazette 12", "Gorgonzola Gazette", "12", "12", "May", "1971", "Quentin R. Zabriskie", "FAPA 135", "US"),
+            "every part; the '#' isn't part of the issue number; a single name with middle initials expands to its fullest form"),
+        ("Blotter 3 Plimsoll, Morton & Fopp Zelda 1980-Wi.pdf", ("Editor", "Month", "Year"), ("Morton Plimsoll / Zelda Fopp", "Winter", "1980"),
+            "editors joined by ' / '; 'Fopp Zelda' reversed because the reversed name is in the table; a season"),
+        ("Blotter 4 Quackenbush Ermintrude 1981.pdf", ("Editor",), ("Ermintrude Quackenbush",),
+            "'Quackenbush Ermintrude' reversed: in the table one is a last name, the other a first name"),
+        ("Blotter 5 Ned Quackenbush 1981.pdf", ("Editor",), ("Ned Quackenbush",), "a name in normal order is left alone"),
+        ("Blotter 6 Quackenbush 1982.pdf", ("Editor",), ("Quackenbush",), "a single name that two people share isn't expanded"),
+        ("Blotter 7 Plimsoll 1982.pdf", ("Editor",), ("Morton Plimsoll",), "a single name only one person has is expanded"),
+        ("Snark 11-12 Vole, Hortense 1990-03-15 UK.pdf", ("Whole", "Day", "Month", "Editor", "Country"), ("11-12", "15", "March", "Hortense Vole", "UK"),
+            "a range is an issue number; Lname, Fname flipped"),
+        ("Snark v3n4 Vole, Hortense 1991.pdf", ("Whole", "Vol", "Num"), ("", "3", "4"), "volume and number"),
+        ("HOLD Snark 9 Vole, Hortense 1992 - Copy.pdf", ("Series", "Whole", "Year"), ("Snark", "9", "1992"), "queue markers are stripped"),
+    ):
+        pf=ParseFilename(filename, knownNames=kn)
+        R.Check(Got(pf, *fields) == want, f"{filename!r}: {why}", f"got {Got(pf, *fields)}")
+    pf=ParseFilename("HOLD Snark 9 Vole, Hortense 1992 - Copy.pdf", knownNames=kn)
+    R.Check("hold" in pf.Flags and "copy" in pf.Flags, "...and reported as flags", str(pf.Flags))
+    pf=ParseFilename("Blotter 7 Plimsoll 1982.pdf")
+    R.Check(pf.Editor == "Plimsoll", "without a names table, a single name is left as it is", pf.Editor)
+
+    R.Section("A new issue's cells are filled in from its filename")
+    FreshServer()
+    w=OpenPage("Apollo")
+    realNames, realRead=FIP._knownFanNames, FIP._knownFanNamesRead
+    realSetting=Settings().Get("Fancy 3 names file")
+    try:
+        FIP._knownFanNames, FIP._knownFanNamesRead=kn, True
+        for name in ("Whole", "Volume", "Number", "Month", "Day", "Year", "Editor", "Mailing", "Country"):
+            if name not in [CanonHeader(h) for h in w.Datasource.ColHeaders]:
+                w.Datasource.InsertColumn2(w.Datasource.NumCols, ColDefinition(name))
+        def Cell(row, name: str) -> str:
+            return row[[CanonHeader(h) for h in w.Datasource.ColHeaders].index(name)]
+        def RowFor(filename: str):
+            return next(r for r in w.Datasource.Rows if r[0] == filename)
+
+        name="Gorgonzola Gazette #12 Zabriskie 1971-05 FAPA 135 US.pdf"
+        Dialogs.Clear()
+        Dialogs.FilePaths.append([Pdf(name)])
+        w.OnAddNewIssues(None)
+        r=RowFor(name)
+        got=tuple(Cell(r, c) for c in ("Display Text", "Whole", "Month", "Year", "Editor", "Mailing", "Country"))
+        R.Check(got == ("Gorgonzola Gazette 12", "12", "May", "1971", "Quentin R. Zabriskie", "FAPA 135", "US"), "Add New Issues fills in the new row", str(got))
+
+        name="Blotter 3 Plimsoll, Morton & Fopp Zelda 1980-Wi.pdf"
+        w._OnFilesDropped(0, 10**6, [Pdf(name)])
+        r=RowFor(name)
+        got=(Cell(r, "Display Text"), Cell(r, "Editor"), Cell(r, "Month"))
+        R.Check(got == ("Blotter 3", "Morton Plimsoll / Zelda Fopp", "Winter"), "so does dropping a PDF on the grid", str(got))
+
+        name="Blotter 4 Quackenbush Ermintrude 1981.pdf"
+        r=AddRow(w, name, Pdf(name), "My own text")
+        r[[CanonHeader(h) for h in w.Datasource.ColHeaders].index("Year")]="1999"
+        w.FillInFromFilenames([r])
+        got=(Cell(r, "Display Text"), Cell(r, "Year"), Cell(r, "Editor"))
+        R.Check(got == ("My own text", "1999", "Ermintrude Quackenbush"), "a cell that already holds something is left alone", str(got))
+
+        FIP._knownFanNames, FIP._knownFanNamesRead=None, False
+        harness._SetSetting(Settings, "Fancy 3 names file", os.path.join(TMP, "no such names file.txt"))
+        R.Check(FIP.KnownFanNames() is None, "a missing names file is logged, not fatal")
+        name="Blotter 7 Plimsoll 1982.pdf"
+        r=AddRow(w, name, Pdf(name), "")
+        w.FillInFromFilenames([r])
+        got=(Cell(r, "Display Text"), Cell(r, "Editor"), Cell(r, "Year"))
+        R.Check(got == ("Blotter 7", "Plimsoll", "1982"), "and filenames are still decoded without it", str(got))
+        w.Destroy()
+    finally:
+        FIP._knownFanNames, FIP._knownFanNamesRead=realNames, realRead
+        harness._SetSetting(Settings, "Fancy 3 names file", realSetting)
+
+
+def CanonHeader(h: str) -> str:
+    from HelpersPackage import CanonicizeColumnHeaders
+    return CanonicizeColumnHeaders(h)
+
+
+for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, BringEverythingUpToDate, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement, DisplayPdfAndShowFip, MainWindowMenu, FilenameDecoding):
     try:
         group()
     except Exception:

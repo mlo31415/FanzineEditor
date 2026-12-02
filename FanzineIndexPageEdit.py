@@ -27,6 +27,7 @@ from FanzineDateTime import FanzineDate, InterpretRelativeWords
 from FanzineIndexPageTableRow import FanzineIndexPageTableRow
 from FanzineIndexPageOrdering import AnalyzeOrdering as AnalyzeFIPOrdering, ParseMessyNumber
 from MasterTags import MasterTags, SplitTags
+from FilenameParser import ParseFilename, KnownNames, gDefaultApas
 from EditTagsDialog import EditTagsDialog
 
 from FTP import FTP
@@ -670,6 +671,7 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
             self.Datasource.Rows[irow].FileSourcePath=files[i]
             self.Datasource.Rows[irow][0]=os.path.basename(files[i])
             self.deltaTracker.Add(file, row=self.Datasource.Rows[irow])
+        self.FillInFromFilenames(self.Datasource.Rows[oldNrows:])
 
         # Add a PDF column (if needed) and fill in the PDF column and page counts
         self.FillInPDFColumn()
@@ -721,6 +723,7 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
                 newrow.FileSourcePath=path
                 newrow[0]=os.path.basename(path)
                 self.deltaTracker.Add(path, row=newrow)
+            self.FillInFromFilenames(self.Datasource.Rows[insertAt:insertAt+len(accepted)])
 
             # Add a PDF column (if needed) and fill in the PDF column and page counts
             self.FillInPDFColumn()
@@ -903,9 +906,36 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
 
 
     #--------------------------
+    # Fill in newly-added issues' empty cells from what their filenames say (see FilenameParser): Display Text, issue
+    # numbers, date, editors, APA mailing and country. Only columns the page already has are filled, and a cell that
+    # already holds something is left alone.
+    def FillInFromFilenames(self, rows: list[FanzineIndexPageTableRow]) -> None:
+        apas=list(dict.fromkeys((Settings().Get("apas") or [])+gDefaultApas))     # FE's own list (and its spellings) first
+        knownNames=KnownFanNames()
+        headers=[CanonicizeColumnHeaders(h) for h in self.Datasource.ColHeaders]
+        for row in rows:
+            try:
+                pf=ParseFilename(row[0], apas=apas, knownNames=knownNames)
+            except Exception as e:
+                LogError(f"FillInFromFilenames(): could not decode '{row[0]}': {e}")
+                continue
+            values={"Display Text": pf.DisplayText, "Whole": pf.Whole, "Volume": pf.Vol, "Number": pf.Num, "Month": pf.Month,
+                    "Day": pf.Day, "Year": pf.Year, "Editor": pf.Editor, "Mailing": pf.Mailing, "Country": pf.Country}
+            if "Whole" not in headers and pf.Num == "":
+                values["Number"]=pf.Whole       # A page with no Whole column numbers its issues in Number
+            filled=[]
+            for name, val in values.items():
+                if val != "" and name in headers and row[headers.index(name)].strip() == "":
+                    row[headers.index(name)]=val
+                    filled.append(f"{name}={val}")
+            Log(f"FillInFromFilenames('{row[0]}'): filled {', '.join(filled) or 'nothing'}"+
+                (f"; notes: {'; '.join(pf.Notes)}" if pf.Notes else "")+(f"; flags: {'; '.join(pf.Flags)}" if pf.Flags else ""))
+
+
+    #--------------------------
     # Check the rows to see if any of the files is a pdf
     # If a pdf is found possibly add a PDF column and fill the PDF column in for those rows.
-    def FillInPDFColumn(self) -> None:              
+    def FillInPDFColumn(self) -> None:
         iPdf=self.AddOrDeletePDFColumnIfNeeded()
         if iPdf != -1:
             for i, row in enumerate(self.Datasource.Rows):
@@ -4478,6 +4508,25 @@ def PDFHeader(mainName: str, issueName: str, serverDir: str, date: str) -> tuple
 # PDF title, header or metadata: Acrylic, in 1980s One Shots, is just "Acrylic".
 def IsCollection(fanzineType: str) -> bool:
     return fanzineType.strip().lower() == "collection"
+
+
+# The list of people's names from Fancy 3, which helps FilenameParser recognize editors in a new issue's filename. It's the
+# file named by the "Fancy 3 names file" setting (made by FancyAnalyzer as Reports\Peoples names.txt), read the first time
+# it's needed. Without it, filenames are still decoded, just with less help on editors' names.
+_knownFanNames: KnownNames|None=None
+_knownFanNamesRead: bool=False
+
+def KnownFanNames() -> KnownNames|None:
+    global _knownFanNames, _knownFanNamesRead
+    if not _knownFanNamesRead:
+        _knownFanNamesRead=True
+        path=Settings().Get("Fancy 3 names file", "Peoples names.txt")
+        try:
+            _knownFanNames=KnownNames.Load(path)
+            Log(f"KnownFanNames(): read {path}")
+        except OSError as e:
+            LogError(f"KnownFanNames(): could not read the Fancy 3 names file '{path}' ({e}), so new issues' filenames will be decoded without it")
+    return _knownFanNames
 
 
 # The fanzine issue's editors for its PDF's author and header, as "Ed 1, Ed 2": the people in the issue's own Editor cell

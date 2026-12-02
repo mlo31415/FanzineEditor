@@ -7,6 +7,10 @@ PDF Source Path=C:\Users\mlo\Documents\usr\Fancyclopedia\Python\FanacLSTGenerato
 # Pathname of the (local) table relating server directories to local directories
 Server To Local Table Name=S2L\ServerToLocal Conversion.txt
 
+# Pathname of the (local) list of people's names from Fancy 3, made by FancyAnalyzer (its Reports\Peoples names.txt).
+# It helps recognize editors' names when a new issue's cells are filled in from its filename.
+Fancy 3 names file=Peoples names.txt
+
 # If you wish files to be moved to the local directory after uploading, provide a complete path to a diretcory 
 # containing the local directories.  (A directory will be created at need.)
 # Leave blank if you do not want files moved after uploading.xy
