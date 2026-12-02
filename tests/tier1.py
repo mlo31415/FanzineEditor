@@ -2178,12 +2178,83 @@ def AddNewIssuesPaths() -> None:
     w.Destroy()
 
 
+def FilenamePageHints() -> None:
+    R.Section("Filling in from a filename takes hints from the page")
+    kn=KnownNames(_testNames)
+    pf=ParseFilename("Blotter 6 Quackenbush 1982.pdf", knownNames=kn, pageEditors=["Olive Quackenbush"])
+    R.Check(pf.Editor == "Olive Quackenbush", "a single name shared in the names table, but only one page editor's: the page editor", pf.Editor)
+    pf=ParseFilename("Blotter 8 Innman Lionel 1944.pdf", pageEditors=["Lionel Innman"])
+    R.Check(pf.Editor == "Lionel Innman", "a page editor's name written backwards is reversed, even without a names table", pf.Editor)
+    pf=ParseFilename("Fan Letter Hensley 1944.pdf", pageEditors=["Joe Hensley", "Lionel Innman"])
+    R.Check((pf.DisplayText, pf.Editor) == ("Fan Letter", "Joe Hensley"), "a page editor's name with no issue number before it isn't left in the Display Text",
+            str((pf.DisplayText, pf.Editor)))
+    pf=ParseFilename("Fan Letter Hensley 1944.pdf")
+    R.Check(pf.DisplayText == "Fan Letter Hensley", "(without the page's editors, it would be)", pf.DisplayText)
+
+    FreshServer()
+    realNames, realRead=FIP._knownFanNames, FIP._knownFanNamesRead
+    try:
+        FIP._knownFanNames, FIP._knownFanNamesRead=kn, True
+        def Headers(w) -> list[str]:
+            return [CanonHeader(h) for h in w.Datasource.ColHeaders]
+        def Cell(w, row, name: str) -> str:
+            return row[Headers(w).index(name)]
+        def Add(w, name: str):
+            Dialogs.Clear()
+            Dialogs.FilePaths.append([Pdf(name)])
+            w.OnAddNewIssues(None)
+            return next(r for r in w.Datasource.Rows if r[0] == name)
+        def Drop(w, *names: str) -> None:
+            for name in names:
+                w.Datasource.DeleteColumn(Headers(w).index(name))
+
+        w=OpenPage("Apollo")
+        R.Check("Hensley" in w.Datasource.Editors, "(Apollo's page editors include Joe Hensley)", repr(w.Datasource.Editors))
+        Drop(w, "Editor")
+        r=Add(w, "Apollo 13 Hensley 1945-02.pdf")
+        got=(Cell(w, r, "Display Text"), Cell(w, r, "Month"), Cell(w, r, "Year"), Cell(w, r, "Notes"))
+        R.Check(got == ("Apollo 13", "February", "1945", ""), "no Editor column: the editor goes nowhere", str(got))
+        w.Destroy()
+
+        w=OpenPage("Apollo")
+        Drop(w, "Whole", "Volume", "Number")
+        r=Add(w, "Apollo #16 Hensley 1946.pdf")
+        R.Check(Cell(w, r, "Display Text") == "Apollo 16", "no issue-number columns: the number is in the Display Text only, without its '#'", Cell(w, r, "Display Text"))
+        w.Destroy()
+
+        w=OpenPage("Apollo")
+        iDisplay=Headers(w).index("Display Text")
+        for row in w.Datasource.Rows:
+            if row[iDisplay].strip() != "":
+                row[iDisplay]=f"{row[iDisplay]} {Cell(w, row, 'Month')} {Cell(w, row, 'Year')}".replace("  ", " ")
+        r=Add(w, "Apollo 14 Hensley 1946-03.pdf")
+        got=(Cell(w, r, "Display Text"), Cell(w, r, "Month"), Cell(w, r, "Year"))
+        R.Check(got == ("Apollo 14 March 1946", "March", "1946"), "the page's issues have 'Month Year' in their Display Text: so does the new one, and the date columns are filled too",
+                str(got))
+        for row in w.Datasource.Rows:
+            if row is not r and row[iDisplay].strip() != "":
+                row[iDisplay]=re.sub(r"[A-Z][a-z]+ (?=\d{4})", "", row[iDisplay])
+        R.Check(w._DateInDisplayTextStyle(iDisplay, set()) == "Y", "...or just a year, if that's how they do it")
+        for row in w.Datasource.Rows:
+            row[iDisplay]=re.sub(r" \d{4}$", "", row[iDisplay])
+        R.Check(w._DateInDisplayTextStyle(iDisplay, set()) == "", "...and no date if they don't")
+        w.Destroy()
+
+        w=OpenPage("Apollo")
+        R.Check("Mailing" not in Headers(w), "(Apollo has no Mailing column)")
+        r=Add(w, "Apollo 15 Hensley 1946 FAPA 35.pdf")
+        R.Check(Cell(w, r, "Notes") == "FAPA 35", "no Mailing column: the APA mailing goes into Notes", Cell(w, r, "Notes"))
+        w.Destroy()
+    finally:
+        FIP._knownFanNames, FIP._knownFanNamesRead=realNames, realRead
+
+
 def CanonHeader(h: str) -> str:
     from HelpersPackage import CanonicizeColumnHeaders
     return CanonicizeColumnHeaders(h)
 
 
-for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, BringEverythingUpToDate, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement, DisplayPdfAndShowFip, MainWindowMenu, FilenameDecoding, AddNewIssuesPaths):
+for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, BringEverythingUpToDate, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement, DisplayPdfAndShowFip, MainWindowMenu, FilenameDecoding, AddNewIssuesPaths, FilenamePageHints):
     try:
         group()
     except Exception:

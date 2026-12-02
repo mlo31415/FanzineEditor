@@ -107,8 +107,10 @@ class ParsedFilename:
 
 
 class KnownNames:
-    # A list of fans' names (e.g., from Fancyclopedia) used to find editors the other heuristics miss
-    def __init__(self, names: list[str]|None=None) -> None:
+    # A list of fans' names (e.g., from Fancyclopedia) used to find editors the other heuristics miss.
+    # It may be layered over a base list (e.g., a page's own editors over Fancyclopedia's names); its own names come first.
+    def __init__(self, names: list[str]|None=None, base: "KnownNames|None"=None) -> None:
+        self.Base=base
         self.ByLastName: dict[str, list[list[str]]]={}      # lowercase last name -> list of names, each a list of words
         self.FirstCount: dict[str, int]={}                  # lowercase word -> number of names with it as the first name
         self.LastCount: dict[str, int]={}                   # lowercase word -> number of names with it as the last name
@@ -143,16 +145,25 @@ class KnownNames:
 
     # Is this list of words a known fan's name?
     def IsKnown(self, words: list[str]) -> bool:
-        return len(words) > 1 and self._Key(words) in self.Forms
+        return len(words) > 1 and (self._Key(words) in self.Forms or (self.Base is not None and self.Base.IsKnown(words)))
+
+    # Is this word the last name of a known fan?
+    def HasLastName(self, word: str) -> bool:
+        return bool(self.ByLastName.get(word.lower())) or (self.Base is not None and self.Base.HasLastName(word))
+
+    # How many names have this word as their (first, last) name?
+    def _Counts(self, word: str) -> tuple[int, int]:
+        first, last=self.Base._Counts(word) if self.Base is not None else (0, 0)
+        return first+self.FirstCount.get(word, 0), last+self.LastCount.get(word, 0)
 
     # If a list of words ends with a known "First Last" name, return the index where the name starts, else None
     def FindTrailingName(self, words: list[str], startAt: int) -> int|None:
-        words=[w.strip("(),").lower() for w in words]
-        for name in sorted(self.ByLastName.get(words[-1], []), key=len, reverse=True):
+        low=[w.strip("(),").lower() for w in words]
+        for name in sorted(self.ByLastName.get(low[-1], []), key=len, reverse=True):
             n=len(name)
-            if len(words)-n >= startAt and words[-n:] == [w.lower() for w in name]:
-                return len(words)-n
-        return None
+            if len(low)-n >= startAt and low[-n:] == [w.lower() for w in name]:
+                return len(low)-n
+        return self.Base.FindTrailingName(words, startAt) if self.Base is not None else None
 
     # Is a two-word name written last-name-first without the comma ("Ellington Dick")?
     # Yes if the reversed name is a known fan's, or if the first word is more typical as a last name and the second as a first name.
@@ -161,18 +172,24 @@ class KnownNames:
             return False
         if self.IsKnown(words[::-1]):
             return True
-        a, b=words[0].lower(), words[1].lower()
-        return self.LastCount.get(a, 0) > self.FirstCount.get(a, 0) and self.FirstCount.get(b, 0) > self.LastCount.get(b, 0)
+        (aFirst, aLast), (bFirst, bLast)=self._Counts(words[0].lower()), self._Counts(words[1].lower())
+        return aLast > aFirst and bFirst > bLast
 
     # If a single word appears in only one name in the table, return that name (its fullest form: "Arthur D. Hlavaty")
+    # A word this table has decides it; only a word it lacks is looked up in the base.
     def Expand(self, word: str) -> str|None:
         keys=self.WordIndex.get(word.lower(), set())
         if len(keys) == 1:
             return " ".join(max(self.Forms[next(iter(keys))], key=len))
+        if len(keys) == 0 and self.Base is not None:
+            return self.Base.Expand(word)
         return None
 
 
-def ParseFilename(filename: str, apas: list[str]|None=None, knownNames: KnownNames|None=None) -> ParsedFilename:
+# pageEditors: the editors named at the top of the page the file is being added to.  They're checked before knownNames.
+def ParseFilename(filename: str, apas: list[str]|None=None, knownNames: KnownNames|None=None, pageEditors: list[str]|None=None) -> ParsedFilename:
+    if pageEditors:
+        knownNames=KnownNames(pageEditors, base=knownNames)
     pf=ParsedFilename(Filename=filename)
     s=filename.strip()
 
@@ -411,7 +428,7 @@ def _SplitHead(pf: ParsedFilename, head: str, knownNames: KnownNames|None) -> tu
             if i > 1 and words[i-1].startswith("(") and ")" not in words[i-1]:
                 i-=1        # Keep "(probably Wally Weber)" together
             return " ".join(words[:i]), " ".join(words[i:])
-        if len(words[-1]) >= 5 and words[-1][0].isupper() and knownNames.ByLastName.get(words[-1].lower()):
+        if len(words[-1]) >= 5 and words[-1][0].isupper() and knownNames.HasLastName(words[-1]):
             i=len(words)-3 if len(words) > 3 and words[-2] == "&" else len(words)-1     # "Platcha & Schultz"
             return " ".join(words[:i]), " ".join(words[i:])
         pf.Flags.remove("editor guessed")

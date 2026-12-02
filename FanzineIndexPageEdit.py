@@ -908,18 +908,30 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
     #--------------------------
     # Fill in newly-added issues' empty cells from what their filenames say (see FilenameParser): Display Text, issue
     # numbers, date, editors, APA mailing and country. Only columns the page already has are filled, and a cell that
-    # already holds something is left alone.
+    # already holds something is left alone.  The page gives hints:
+    #   - the editors at the top of the page help pick out editors' names in the filename;
+    #   - if the page's other issues write their date into the Display Text ("Fanzine Name XYZ March 2009"), so does the new one;
+    #   - with no Mailing column, an APA mailing goes into Notes.
     def FillInFromFilenames(self, rows: list[FanzineIndexPageTableRow]) -> None:
         apas=list(dict.fromkeys((Settings().Get("apas") or [])+gDefaultApas))     # FE's own list (and its spellings) first
         knownNames=KnownFanNames()
+        pageEditors=[x.strip() for line in self.Datasource.Editors.split("\n") for x in line.split("|")       # "fancyName|displayName"
+                     if x.strip() != "" and not re.search(r"uncredited|various", x, flags=re.IGNORECASE)]
         headers=[CanonicizeColumnHeaders(h) for h in self.Datasource.ColHeaders]
+        dateStyle=self._DateInDisplayTextStyle(headers.index("Display Text"), {id(r) for r in rows}) if "Display Text" in headers else ""
         for row in rows:
             try:
-                pf=ParseFilename(row[0], apas=apas, knownNames=knownNames)
+                pf=ParseFilename(row[0], apas=apas, knownNames=knownNames, pageEditors=pageEditors)
             except Exception as e:
                 LogError(f"FillInFromFilenames(): could not decode '{row[0]}': {e}")
                 continue
-            values={"Display Text": pf.DisplayText, "Whole": pf.Whole, "Volume": pf.Vol, "Number": pf.Num, "Month": pf.Month,
+            displayText=pf.DisplayText
+            if dateStyle != "" and pf.Year != "":
+                date=pf.Year
+                if dateStyle != "Y" and pf.Month != "":
+                    date=f"{pf.Month} {pf.Day}, {pf.Year}" if dateStyle == "MDY" and pf.Day != "" else f"{pf.Month} {pf.Year}"
+                displayText=f"{displayText} {date}".strip()
+            values={"Display Text": displayText, "Whole": pf.Whole, "Volume": pf.Vol, "Number": pf.Num, "Month": pf.Month,
                     "Day": pf.Day, "Year": pf.Year, "Editor": pf.Editor, "Mailing": pf.Mailing, "Country": pf.Country}
             if "Whole" not in headers and pf.Num == "":
                 values["Number"]=pf.Whole       # A page with no Whole column numbers its issues in Number
@@ -928,8 +940,30 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
                 if val != "" and name in headers and row[headers.index(name)].strip() == "":
                     row[headers.index(name)]=val
                     filled.append(f"{name}={val}")
+            if pf.Mailing != "" and "Mailing" not in headers and "Notes" in headers:
+                iNotes=headers.index("Notes")
+                if pf.Mailing not in row[iNotes]:
+                    row[iNotes]=f"{row[iNotes].strip()}; {pf.Mailing}" if row[iNotes].strip() != "" else pf.Mailing
+                    filled.append(f"Notes+={pf.Mailing}")
             Log(f"FillInFromFilenames('{row[0]}'): filled {', '.join(filled) or 'nothing'}"+
                 (f"; notes: {'; '.join(pf.Notes)}" if pf.Notes else "")+(f"; flags: {'; '.join(pf.Flags)}" if pf.Flags else ""))
+
+
+    #--------------------------
+    # Do the page's issues (other than the rows in exclude, by id) write their date into their Display Text, and how?
+    # "" if not (most don't have a year in it); "Y" for a year alone; "MY" for "March 2009"; "MDY" for "March 15, 2009".
+    def _DateInDisplayTextStyle(self, iDisplay: int, exclude: set[int]) -> str:
+        texts=[r[iDisplay] for r in self.Datasource.Rows
+               if id(r) not in exclude and not r.IsTextRow and not r.IsLinkRow and r[iDisplay].strip() != ""]
+        withYear=[t for t in texts if re.search(r"\b(?:1[89]|20)\d\d\b", t)]
+        if len(withYear) == 0 or 2*len(withYear) <= len(texts):
+            return ""
+        months=r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Spring|Summer|Fall|Autumn|Winter)[a-z]*\.?"
+        withMonth=[t for t in withYear if re.search(rf"\b{months}", t, flags=re.IGNORECASE)]
+        if 2*len(withMonth) <= len(withYear):
+            return "Y"
+        withDay=[t for t in withMonth if re.search(rf"\b{months}\s+\d{{1,2}}\b|\b\d{{1,2}}\s+{months}", t, flags=re.IGNORECASE)]
+        return "MDY" if 2*len(withDay) > len(withMonth) else "MY"
 
 
     #--------------------------
