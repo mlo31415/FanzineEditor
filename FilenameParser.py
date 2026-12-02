@@ -100,6 +100,11 @@ class ParsedFilename:
     Credits: list[str]=field(default_factory=list)   # Scanning credits/source tags (e.g., "AS2", "Corflu 2026")
     Flags: list[str]=field(default_factory=list)     # Queue markers and things a person should check
 
+    # The Editor column's value: multiple editors are separated by " / "
+    @property
+    def Editor(self) -> str:
+        return " / ".join(self.Editors)
+
 
 class KnownNames:
     # A list of fans' names (e.g., from Fancyclopedia) used to find editors the other heuristics miss
@@ -452,6 +457,8 @@ def _NormalizeEditors(pf: ParsedFilename, text: str, knownNames: KnownNames|None
         p=p.strip(" ,")
         if p == "" or re.fullmatch(r"x+", p, flags=re.IGNORECASE):
             continue
+        if "," not in p:
+            p=re.sub(r"^([A-Z][a-z]{2,})\.\s+(?=[A-Z][a-z])", r"\1, ", p)    # A typo'd "Rowe. Dave"
         parts=[x.strip() for x in p.split(",")]
         if len(parts) == 2 and parts[1]:
             lastWords=parts[0].split()
@@ -499,7 +506,7 @@ def main(argv: list[str]) -> None:
         for fn in filenames:
             pf=ParseFilename(fn, knownNames=knownNames)
             row=[pf.Filename, pf.DisplayText, pf.Series, pf.Issue, pf.Whole, pf.Vol, pf.Num, pf.Month, pf.Day, pf.Year,
-                 "; ".join(pf.Editors), pf.Mailing, pf.Country, "; ".join(pf.Notes), "; ".join(pf.Credits), "; ".join(pf.Flags)]
+                 pf.Editor, pf.Mailing, pf.Country, "; ".join(pf.Notes), "; ".join(pf.Credits), "; ".join(pf.Flags)]
             f.write("\t".join(row)+"\n")
             for name, val in zip(cols, row):
                 if val:
