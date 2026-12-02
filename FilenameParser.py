@@ -110,11 +110,15 @@ class KnownNames:
     # A list of fans' names (e.g., from Fancyclopedia) used to find editors the other heuristics miss
     def __init__(self, names: list[str]|None=None) -> None:
         self.ByLastName: dict[str, list[list[str]]]={}      # lowercase last name -> list of names, each a list of words
+        self.FirstCount: dict[str, int]={}                  # lowercase word -> number of names with it as the first name
+        self.LastCount: dict[str, int]={}                   # lowercase word -> number of names with it as the last name
         for name in names or []:
             name=re.sub(r"\s*\([^()]*\)$", "", name.strip())     # Drop Fancyclopedia's disambiguators: "Mike Wallis (CA)"
             words=name.split()
             if len(words) > 1 and words not in self.ByLastName.get(words[-1].lower(), []):
                 self.ByLastName.setdefault(words[-1].lower(), []).append(words)
+                self.FirstCount[words[0].lower()]=self.FirstCount.get(words[0].lower(), 0)+1
+                self.LastCount[words[-1].lower()]=self.LastCount.get(words[-1].lower(), 0)+1
 
     @staticmethod
     def Load(path: str) -> "KnownNames":
@@ -136,6 +140,16 @@ class KnownNames:
             if len(words)-n >= startAt and words[-n:] == [w.lower() for w in name]:
                 return len(words)-n
         return None
+
+    # Is a two-word name written last-name-first without the comma ("Ellington Dick")?
+    # Yes if the reversed name is a known fan's, or if the first word is more typical as a last name and the second as a first name.
+    def IsReversed(self, words: list[str]) -> bool:
+        if len(words) != 2 or self.IsKnown(words):
+            return False
+        if self.IsKnown(words[::-1]):
+            return True
+        a, b=words[0].lower(), words[1].lower()
+        return self.LastCount.get(a, 0) > self.FirstCount.get(a, 0) and self.FirstCount.get(b, 0) > self.LastCount.get(b, 0)
 
     # If a bare last name belongs to exactly one known fan, return the full name
     def Expand(self, lastname: str) -> str|None:
@@ -474,6 +488,9 @@ def _NormalizeEditors(pf: ParsedFilename, text: str, knownNames: KnownNames|None
             p=f"{parts[1]} {parts[0]}"                                       # "Lname, Fname"
         elif len(parts) == 3 and re.fullmatch(r"(?:Jr|Sr|II|III|IV)\.?", parts[1]):
             p=f"{parts[2]} {parts[0]}, {parts[1]}"                           # "Goldstone, Jr., Louis"
+        elif len(parts) == 1 and knownNames is not None and knownNames.IsReversed(p.split()):
+            pf.Flags.append(f"reversed {p}")
+            p=" ".join(p.split()[::-1])                                     # "Ellington Dick" -> "Dick Ellington"
         names.append(p)
 
     # "J. and J. Ryan": a bare initial shares the last editor's surname
