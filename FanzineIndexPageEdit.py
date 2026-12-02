@@ -640,7 +640,7 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
             if dlg.ShowModal() != wx.ID_OK:
                 return  # Quit unless OK was pressed.
 
-            files=dlg.GetFilenames()
+            files=dlg.GetPaths()        # Full paths (GetFilenames() gives just the names, without their folder)
 
         if len(files) == 0:     # Should never happen as there's no way to return from dlg w/o selecting pdfs or hitting cancel.  But just in case...
             return

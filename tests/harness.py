@@ -81,7 +81,7 @@ def _StubDialogs(wx) -> None:
     wx.FileDialog.ShowModal=FileShowModal
     wx.FileDialog.GetPaths=lambda self: paths.get(id(self), [])
     wx.FileDialog.Paths=property(lambda self: paths.get(id(self), []))
-    wx.FileDialog.GetFilenames=lambda self: paths.get(id(self), [])
+    wx.FileDialog.GetFilenames=lambda self: [os.path.basename(p) for p in paths.get(id(self), [])]     # As in wx: names only, no folder
 
 
 class _QuietProgress:        # Stands in for ProgressMessage2: no window

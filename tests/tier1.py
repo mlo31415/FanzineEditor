@@ -2160,12 +2160,30 @@ def FilenameDecoding() -> None:
         harness._SetSetting(Settings, "Fancy 3 names file", realSetting)
 
 
+def AddNewIssuesPaths() -> None:
+    R.Section("Add New Issues keeps each file's folder (wx's GetFilenames() gives names only)")
+    FreshServer()
+    w=OpenPage("Apollo")
+    folder=os.path.join(TMP, "picked from here")
+    os.makedirs(folder, exist_ok=True)
+    path=MakePdf(os.path.join(folder, "Apollo 77.pdf"), "picked", pages=3)
+    Dialogs.Clear()
+    Dialogs.FilePaths.append([path])
+    w.OnAddNewIssues(None)
+    r=next((r for r in w.Datasource.Rows if r[0] == "Apollo 77.pdf"), None)
+    R.Check(r is not None and r.FileSourcePath == path.replace("\\", "/"), "the new row points at the file where it was picked, not at a bare name",
+            r.FileSourcePath if r is not None else "no row added")
+    pages=r[[CanonHeader(h) for h in w.Datasource.ColHeaders].index("Pages")] if r is not None else ""
+    R.Check(pages == "3", "so its pages are counted", f"Pages={pages!r}")
+    w.Destroy()
+
+
 def CanonHeader(h: str) -> str:
     from HelpersPackage import CanonicizeColumnHeaders
     return CanonicizeColumnHeaders(h)
 
 
-for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, BringEverythingUpToDate, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement, DisplayPdfAndShowFip, MainWindowMenu, FilenameDecoding):
+for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, BringEverythingUpToDate, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement, DisplayPdfAndShowFip, MainWindowMenu, FilenameDecoding, AddNewIssuesPaths):
     try:
         group()
     except Exception:
