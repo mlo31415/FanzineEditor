@@ -112,9 +112,17 @@ class KnownNames:
         self.ByLastName: dict[str, list[list[str]]]={}      # lowercase last name -> list of names, each a list of words
         self.FirstCount: dict[str, int]={}                  # lowercase word -> number of names with it as the first name
         self.LastCount: dict[str, int]={}                   # lowercase word -> number of names with it as the last name
+        self.Forms: dict[tuple[str, ...], list[list[str]]]={}   # name key (see _Key) -> the ways the table writes that name
+        self.WordIndex: dict[str, set[tuple[str, ...]]]={}       # lowercase word -> keys of the names it appears in
         for name in names or []:
             name=re.sub(r"\s*\([^()]*\)$", "", name.strip())     # Drop Fancyclopedia's disambiguators: "Mike Wallis (CA)"
             words=name.split()
+            if len(words) > 1:
+                key=self._Key(words)
+                if words not in self.Forms.setdefault(key, []):
+                    self.Forms[key].append(words)
+                for w in words:
+                    self.WordIndex.setdefault(w.lower(), set()).add(key)
             if len(words) > 1 and words not in self.ByLastName.get(words[-1].lower(), []):
                 self.ByLastName.setdefault(words[-1].lower(), []).append(words)
                 self.FirstCount[words[0].lower()]=self.FirstCount.get(words[0].lower(), 0)+1
@@ -125,12 +133,17 @@ class KnownNames:
         with open(path, encoding="utf-8") as f:
             return KnownNames([x for x in f if x.strip() and not x.startswith(("#", "("))])
 
+    # A name's identity: "Fname MI Lname" is the same name as "Fname Lname" when the middle is one or two initials ("D", "D.", "A. E.")
+    @staticmethod
+    def _Key(words: list[str]) -> tuple[str, ...]:
+        low=[w.lower() for w in words]
+        if 3 <= len(low) <= 4 and all(re.fullmatch(r"[a-z]\.?", w) for w in low[1:-1]):
+            return (low[0], low[-1])
+        return tuple(low)
+
     # Is this list of words a known fan's name?
     def IsKnown(self, words: list[str]) -> bool:
-        if len(words) < 2:
-            return False
-        low=[w.lower() for w in words]
-        return any([w.lower() for w in name] == low for name in self.ByLastName.get(low[-1], []))
+        return len(words) > 1 and self._Key(words) in self.Forms
 
     # If a list of words ends with a known "First Last" name, return the index where the name starts, else None
     def FindTrailingName(self, words: list[str], startAt: int) -> int|None:
@@ -151,11 +164,11 @@ class KnownNames:
         a, b=words[0].lower(), words[1].lower()
         return self.LastCount.get(a, 0) > self.FirstCount.get(a, 0) and self.FirstCount.get(b, 0) > self.LastCount.get(b, 0)
 
-    # If a bare last name belongs to exactly one known fan, return the full name
-    def Expand(self, lastname: str) -> str|None:
-        candidates=self.ByLastName.get(lastname.lower(), [])
-        if len(candidates) == 1 and len(candidates[0]) > 1:
-            return " ".join(candidates[0])
+    # If a single word appears in only one name in the table, return that name (its fullest form: "Arthur D. Hlavaty")
+    def Expand(self, word: str) -> str|None:
+        keys=self.WordIndex.get(word.lower(), set())
+        if len(keys) == 1:
+            return " ".join(max(self.Forms[next(iter(keys))], key=len))
         return None
 
 
