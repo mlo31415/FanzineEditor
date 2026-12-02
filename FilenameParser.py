@@ -343,7 +343,7 @@ def _SplitHead(pf: ParsedFilename, head: str, knownNames: KnownNames|None) -> tu
         while m2:=gIssuePat.match(head, end+1 if head[end:end+1] == " " else end):     # "2 v1n1", "#55 V10.1"
             _StoreIssue(pf, m2)
             end=m2.end()
-        pf.Issue=head[m.start():end].strip()
+        pf.Issue=re.sub(r"(?<!\S)(?:#|[Nn]o\.\s?)", "", head[m.start():end]).strip()    # "#13" is issue 13
         if m.group("nonum"):
             pf.Issue=""
         rest=head[end:].strip(" ,")
