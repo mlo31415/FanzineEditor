@@ -914,7 +914,7 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
     #   - with no Mailing column, an APA mailing goes into Notes.
     def FillInFromFilenames(self, rows: list[FanzineIndexPageTableRow]) -> None:
         apas=list(dict.fromkeys((Settings().Get("apas") or [])+gDefaultApas))     # FE's own list (and its spellings) first
-        knownNames=KnownFanNames()
+        knownNames=KnownFanNames(self)
         pageEditors=[x.strip() for line in self.Datasource.Editors.split("\n") for x in line.split("|")       # "fancyName|displayName"
                      if x.strip() != "" and not re.search(r"uncredited|various", x, flags=re.IGNORECASE)]
         headers=[CanonicizeColumnHeaders(h) for h in self.Datasource.ColHeaders]
@@ -4546,11 +4546,11 @@ def IsCollection(fanzineType: str) -> bool:
 
 # The list of people's names from Fancy 3, which helps FilenameParser recognize editors in a new issue's filename. It's the
 # file named by the "Fancy 3 names file" setting (made by FancyAnalyzer as Reports\Peoples names.txt), read the first time
-# it's needed. Without it, filenames are still decoded, just with less help on editors' names.
+# it's needed. Without it, filenames are still decoded, just with less help on editors' names; the user is told (once) how to fix it.
 _knownFanNames: KnownNames|None=None
 _knownFanNamesRead: bool=False
 
-def KnownFanNames() -> KnownNames|None:
+def KnownFanNames(parent: wx.Window|None=None) -> KnownNames|None:
     global _knownFanNames, _knownFanNamesRead
     if not _knownFanNamesRead:
         _knownFanNamesRead=True
@@ -4560,6 +4560,14 @@ def KnownFanNames() -> KnownNames|None:
             Log(f"KnownFanNames(): read {path}")
         except OSError as e:
             LogError(f"KnownFanNames(): could not read the Fancy 3 names file '{path}' ({e}), so new issues' filenames will be decoded without it")
+            wx.MessageBox(f"FE could not read the list of people's names from Fancyclopedia:\n\n    {os.path.abspath(path)}\n\n"
+                          f"The new issues' cells are still filled in from their filenames, but editors' names will be recognized less well "
+                          f"(e.g., a surname alone won't be expanded to the full name, and names written last-name-first may not be turned round).\n\n"
+                          f"To fix it, either:\n"
+                          f"  - copy 'Peoples names.txt' (FancyAnalyzer makes it, in its Reports folder) to the place shown above, or\n"
+                          f"  - in '{os.path.abspath('FanzinesEditor settings.txt')}', set the 'Fancy 3 names file=' line to where the file is.\n\n"
+                          f"Then restart FE. (This warning is shown once per session.)",
+                          "Names list not found", wx.OK|wx.ICON_WARNING, parent=parent)
     return _knownFanNames
 
 

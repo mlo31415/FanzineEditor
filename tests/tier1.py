@@ -2148,7 +2148,13 @@ def FilenameDecoding() -> None:
 
         FIP._knownFanNames, FIP._knownFanNamesRead=None, False
         harness._SetSetting(Settings, "Fancy 3 names file", os.path.join(TMP, "no such names file.txt"))
+        Dialogs.Clear()
         R.Check(FIP.KnownFanNames() is None, "a missing names file is logged, not fatal")
+        msgs=[m for m in Dialogs.Messages if "list of people's names" in m]
+        R.Check(len(msgs) == 1 and "no such names file.txt" in msgs[0] and "Fancy 3 names file=" in msgs[0],
+                "...and a warning says which file is missing and how to fix it", repr(Dialogs.Messages))
+        FIP.KnownFanNames()
+        R.Check(len([m for m in Dialogs.Messages if "list of people's names" in m]) == 1, "...once per session, not on every add")
         name="Blotter 7 Plimsoll 1982.pdf"
         r=AddRow(w, name, Pdf(name), "")
         w.FillInFromFilenames([r])
