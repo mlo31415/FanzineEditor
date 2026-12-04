@@ -2307,12 +2307,33 @@ def NewRowHighlight() -> None:
     w.Destroy()
 
 
+def EmptyMailingColumn() -> None:
+    R.Section("An empty Mailing column is deleted when the page is uploaded (mlo, 2026-12-04)")
+    FreshServer()
+    def Headers(w) -> list[str]:
+        return [CanonHeader(h) for h in w.Datasource.ColHeaders]
+    w=OpenPage("Apollo")
+    w.Datasource.InsertColumn2(Headers(w).index("Notes"), FIP.gStdColHeaders["Mailing"])
+    Upload(w)
+    R.Check("Mailing" not in Headers(w) and w.wxGrid.GetNumberCols() == len(Headers(w)) and all(len(r.Cells) == len(Headers(w)) for r in w.Datasource.Rows),
+            "uploaded with an empty Mailing column: the column is gone, from the page and the grid", str(Headers(w)))
+    w.Destroy()
+    w=OpenPage("Apollo")
+    R.Check("Mailing" not in Headers(w), "and from the page as published")
+    w.Datasource.InsertColumn2(Headers(w).index("Notes"), FIP.gStdColHeaders["Mailing"])
+    r=AddRow(w, "t_m.pdf", Pdf("t_m.pdf"), "Apollo 95")
+    r[Headers(w).index("Mailing")]="FAPA 35"
+    Upload(w)
+    R.Check("Mailing" in Headers(w) and r[Headers(w).index("Mailing")] == "FAPA 35", "a Mailing column with something in it is kept", str(Headers(w)))
+    w.Destroy()
+
+
 def CanonHeader(h: str) -> str:
     from HelpersPackage import CanonicizeColumnHeaders
     return CanonicizeColumnHeaders(h)
 
 
-for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, BringEverythingUpToDate, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement, DisplayPdfAndShowFip, MainWindowMenu, FilenameDecoding, AddNewIssuesPaths, FilenamePageHints, NewRowHighlight):
+for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, BringEverythingUpToDate, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement, DisplayPdfAndShowFip, MainWindowMenu, FilenameDecoding, AddNewIssuesPaths, FilenamePageHints, NewRowHighlight, EmptyMailingColumn):
     try:
         group()
     except Exception:

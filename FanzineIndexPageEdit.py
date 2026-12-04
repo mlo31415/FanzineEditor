@@ -1241,6 +1241,14 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
         cfl.TopComments=self.tTopComments.GetValue()
         cfl.Country=self.tLocaleText.GetValue()
 
+        # A Mailing column with nothing in it isn't uploaded: delete it. (Done after the Updated decision above, since
+        # removing an empty column alone isn't a change worth flagging on the Classic list.)
+        iMailing=self.Datasource.ColHeaderIndex("mailing")
+        if iMailing != -1 and all(row[iMailing].strip() == "" for row in self.Datasource.Rows):
+            Log("OnUpload: deleting the empty Mailing column")
+            self.Datasource.DeleteColumn(iMailing)
+            self._dataGrid.RefreshWxGridFromDatasource()
+
         # We may need to move the files
         localDirectoryRootPath=Settings().Get("Local Directory Root Path", default="")
         localDirectoryPath=""
