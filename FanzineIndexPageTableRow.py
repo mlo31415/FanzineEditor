@@ -21,6 +21,9 @@ class FanzineIndexPageTableRow(GridDataRowClass):
         # their coloring travels with them and stays correct without a whole-grid recolor.
         self.MisorderedReason: str=""       # Non-empty -> row is out of order (yellow); the text is the tooltip
         self.Misspelled: bool=False         # True -> the Display Text looks like a mis-spelled fanzine name (purple)
+        # True -> the row was added since the page was opened or last uploaded; its row number is tinted. Every row starts
+        # out new: FanzineIndexPageWindow.MarkAsSaved() clears it on all the rows present at load and after each upload.
+        self.IsNew: bool=True
         if row is None:
             self._cells=[""]*len(self._tableColdefs)
         else:

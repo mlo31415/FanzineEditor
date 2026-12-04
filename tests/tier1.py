@@ -2255,12 +2255,55 @@ def FilenamePageHints() -> None:
         FIP._knownFanNames, FIP._knownFanNamesRead=realNames, realRead
 
 
+def NewRowHighlight() -> None:
+    R.Section("New rows' row numbers are tinted until the page is uploaded (mlo, 2026-12-03)")
+    S=FreshServer()
+    w=OpenPage("Apollo")
+
+    # The colour wx actually paints in a row-number cell (drawn into a bitmap, through the grid's own label drawing)
+    def LabelColour(irow: int) -> tuple:
+        w._dataGrid.RefreshWxGridFromDatasource()
+        rect=w.wxGrid.CellToRect(irow, 0)
+        bmp=wx.Bitmap(w.wxGrid.GetRowLabelSize(), rect.GetBottom()+5)
+        dc=wx.MemoryDC(bmp)
+        dc.SetBackground(wx.WHITE_BRUSH)
+        dc.Clear()
+        w.wxGrid.DrawRowLabel(dc, irow)
+        colour=dc.GetPixel(4, rect.y+rect.height//2)
+        dc.SelectObject(wx.NullBitmap)
+        return (colour.Red(), colour.Green(), colour.Blue())
+    green=(FIP._NEW_ROW_LABEL_COLOUR.Red(), FIP._NEW_ROW_LABEL_COLOUR.Green(), FIP._NEW_ROW_LABEL_COLOUR.Blue())
+
+    R.Check(not any(r.IsNew for r in w.Datasource.Rows) and LabelColour(1) != green, "a page as loaded: no row is tinted", str(LabelColour(1)))
+    old=w.Datasource.Rows[1]
+    w._dataGrid.clickedRow=1
+    w.OnPopupInsertRow(None)
+    blank=w.Datasource.Rows[1]
+    R.Check(blank.IsNew and not old.IsNew and LabelColour(1) == green and LabelColour(2) != green, "Insert a Row: the blank row's number is tinted, the row it pushed down isn't",
+            f"{LabelColour(1)} {LabelColour(2)}")
+    a=AddRow(w, "t_new1.pdf", Pdf("t_new1.pdf"), "Apollo 91")
+    w._dataGrid.MoveRows(w.Datasource.Rows.index(a), 1, 0)
+    R.Check(a.IsNew and LabelColour(0) == green, "an added issue is tinted, and the tint goes with it when it's moved", str(LabelColour(0)))
+
+    S.Fail("stor", lambda p: p.endswith("/t_new1.pdf"))
+    Upload(w)
+    S.ClearFailures()
+    R.Check(a.IsNew and blank.IsNew, "a failed upload leaves the tints")
+    w.Datasource.Rows.remove(blank)     # (An empty row isn't published anyway)
+    Upload(w)
+    R.Check("t_new1.pdf" in Files("Apollo") and not any(r.IsNew for r in w.Datasource.Rows) and LabelColour(0) != green, "a successful upload clears them",
+            str(Dialogs.Messages))
+    b=AddRow(w, "t_new2.pdf", Pdf("t_new2.pdf"), "Apollo 92")
+    R.Check([r for r in w.Datasource.Rows if r.IsNew] == [b], "a row added after that is the only one tinted")
+    w.Destroy()
+
+
 def CanonHeader(h: str) -> str:
     from HelpersPackage import CanonicizeColumnHeaders
     return CanonicizeColumnHeaders(h)
 
 
-for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, BringEverythingUpToDate, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement, DisplayPdfAndShowFip, MainWindowMenu, FilenameDecoding, AddNewIssuesPaths, FilenamePageHints):
+for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, BringEverythingUpToDate, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement, DisplayPdfAndShowFip, MainWindowMenu, FilenameDecoding, AddNewIssuesPaths, FilenamePageHints, NewRowHighlight):
     try:
         group()
     except Exception:

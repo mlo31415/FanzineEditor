@@ -297,6 +297,31 @@ class _GridFileDropTarget(wx.FileDropTarget):
         self._win._ClearDragHighlight()
 
 
+_NEW_ROW_LABEL_COLOUR=wx.Colour(190, 235, 190)     # Pale green: the row-number cell of a row added since the page was opened or uploaded
+
+# Draws a row-number cell with a tinted background (the number itself is drawn afterwards, as usual)
+class _NewRowLabelRenderer(wx.grid.GridRowHeaderRendererDefault):
+    def DrawBorder(self, grid, dc, rect):
+        dc.SetBrush(wx.Brush(_NEW_ROW_LABEL_COLOUR))
+        dc.SetPen(wx.TRANSPARENT_PEN)
+        dc.DrawRectangle(rect)
+        super().DrawBorder(grid, dc, rect)
+
+# The grid asks this which renderer to use for each row-number cell: the tinted one for a row flagged IsNew.
+# It replaces the grid table's attribute provider, so it must be installed before any cell attributes are set,
+# and the window must keep a reference to it (if Python frees it, the program crashes without a message).
+class _NewRowAttrProvider(wx.grid.GridCellAttrProvider):
+    def __init__(self, win):
+        super().__init__()
+        self._win=win
+        self._renderer=_NewRowLabelRenderer()
+    def GetRowHeaderRenderer(self, row: int):
+        rows=self._win.Datasource.Rows
+        if 0 <= row < len(rows) and rows[row].IsNew:
+            return self._renderer
+        return super().GetRowHeaderRenderer(row)
+
+
 class FanzineIndexPageWindow(FanzineIndexPageEditGen):
     def __init__(self, parent, serverDir: str= "", ExistingFanzinesServerDirs: list[str]|None=None) -> None:
         FanzineIndexPageEditGen.__init__(self, parent)
@@ -376,6 +401,10 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
 
         self._dataGrid: DataGrid=DataGrid(self.wxGrid, ColorSingleCellByValue=self.ColorSingleCellByValueOverride)
         self.Datasource=FanzineIndexPage()
+
+        # Tint the row number of each row added since the page was opened or last uploaded (see _NewRowAttrProvider)
+        self._newRowAttrProvider=_NewRowAttrProvider(self)
+        self.wxGrid.GetTable().SetAttrProvider(self._newRowAttrProvider)
 
         # Dynamic per-cell tooltips: when the mouse hovers a colored (problem) cell, explain the problem.
         # This is runtime-only (wxFormBuilder can't do dynamic cell tooltips), so it lives here in the subclass.
@@ -1651,6 +1680,9 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
         if self.NeedsSaving():
             s=s+" *"        # Append a change marker if needed
         self.SetTitle(s)
+        # Every change to the page passes through here. Repaint the row numbers so the new-row tints follow rows that
+        # were added, moved or deleted (the grid's partial refreshes, e.g. of a row move, don't repaint them).
+        self.wxGrid.GetGridRowLabelWindow().Refresh()
 
 
     def UpdateDialogComponentEnabledStatus(self):       # (See also EnableDialogFields)
@@ -1793,8 +1825,10 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
         return self.Datasource.Signature()
 
 
-    def MarkAsSaved(self):       
+    def MarkAsSaved(self):
         self._savedSignature=self.Signature()
+        for row in self.Datasource.Rows:
+            row.IsNew=False     # Rows on the page as loaded or uploaded are no longer new
         self.UpdateNeedsSavingFlag()
 
 
