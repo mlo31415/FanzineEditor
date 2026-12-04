@@ -940,7 +940,7 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
     # already holds something is left alone.  The page gives hints:
     #   - the editors at the top of the page help pick out editors' names in the filename;
     #   - if the page's other issues write their date into the Display Text ("Fanzine Name XYZ March 2009"), so does the new one;
-    #   - with no Mailing column, an APA mailing goes into Notes.
+    #   - with no Mailing column, an APA mailing gets one, added just left of Notes.
     def FillInFromFilenames(self, rows: list[FanzineIndexPageTableRow]) -> None:
         apas=list(dict.fromkeys((Settings().Get("apas") or [])+gDefaultApas))     # FE's own list (and its spellings) first
         knownNames=KnownFanNames(self)
@@ -965,15 +965,15 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
             if "Whole" not in headers and pf.Num == "":
                 values["Number"]=pf.Whole       # A page with no Whole column numbers its issues in Number
             filled=[]
+            if pf.Mailing != "" and "Mailing" not in headers:
+                # The page has no Mailing column: add one just left of Notes (or at the right end, if there's no Notes column)
+                self.Datasource.InsertColumn2(headers.index("Notes") if "Notes" in headers else len(headers), gStdColHeaders["Mailing"])
+                headers=[CanonicizeColumnHeaders(h) for h in self.Datasource.ColHeaders]
+                filled.append("(new Mailing column)")
             for name, val in values.items():
                 if val != "" and name in headers and row[headers.index(name)].strip() == "":
                     row[headers.index(name)]=val
                     filled.append(f"{name}={val}")
-            if pf.Mailing != "" and "Mailing" not in headers and "Notes" in headers:
-                iNotes=headers.index("Notes")
-                if pf.Mailing not in row[iNotes]:
-                    row[iNotes]=f"{row[iNotes].strip()}; {pf.Mailing}" if row[iNotes].strip() != "" else pf.Mailing
-                    filled.append(f"Notes+={pf.Mailing}")
             Log(f"FillInFromFilenames('{row[0]}'): filled {', '.join(filled) or 'nothing'}"+
                 (f"; notes: {'; '.join(pf.Notes)}" if pf.Notes else "")+(f"; flags: {'; '.join(pf.Flags)}" if pf.Flags else ""))
 

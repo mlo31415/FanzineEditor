@@ -2248,8 +2248,17 @@ def FilenamePageHints() -> None:
 
         w=OpenPage("Apollo")
         R.Check("Mailing" not in Headers(w), "(Apollo has no Mailing column)")
+        Add(w, "Apollo 17 Hensley 1946.pdf")
+        R.Check("Mailing" not in Headers(w), "a filename with no APA mailing doesn't add a Mailing column")
         r=Add(w, "Apollo 15 Hensley 1946 FAPA 35.pdf")
-        R.Check(Cell(w, r, "Notes") == "FAPA 35", "no Mailing column: the APA mailing goes into Notes", Cell(w, r, "Notes"))
+        h=Headers(w)
+        R.Check("Mailing" in h and h.index("Mailing") == h.index("Notes")-1 and Cell(w, r, "Mailing") == "FAPA 35" and Cell(w, r, "Notes") == "",
+                "no Mailing column: one is added just left of Notes, and the APA mailing goes into it (mlo, 2026-12-04)", f"{h} {r.Cells}")
+        R.Check(all(len(row.Cells) == len(h) for row in w.Datasource.Rows) and all(Cell(w, row, "Mailing") == "" for row in w.Datasource.Rows if row is not r)
+                and w.wxGrid.GetNumberCols() == len(h) and w.wxGrid.GetColLabelValue(h.index("Mailing")) == "Mailing",
+                "every other row gets an empty Mailing cell, and the grid shows the new column", str(w.wxGrid.GetNumberCols()))
+        r2=Add(w, "Apollo 16 Hensley 1946 FAPA 36.pdf")
+        R.Check(Headers(w).count("Mailing") == 1 and Cell(w, r2, "Mailing") == "FAPA 36", "the next one uses that column")
         w.Destroy()
     finally:
         FIP._knownFanNames, FIP._knownFanNamesRead=realNames, realRead
