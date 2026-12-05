@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 
 # APAs recognized by default.  (FE keeps its own list in its settings file -- pass that in as apas= to override.)
 gDefaultApas: list[str]=["FAPA", "SAPS", "OMPA", "ANZAPA", "VAPA", "FLAP", "FWD", "FIDO", "TAPS", "APA-F", "APA-L", "APA:NESFA",
-                         "WOOF", "SFPA", "KAPA", "N'APA", "Minneapa", "FHAPA", "EoD", "ANTSAPA", "APA-RT", "APA-69", "Apa...Damned"]
+                         "WOOF", "SFPA", "KAPA", "N'APA", "Minneapa", "FHAPA", "EoD", "ANTSAPA", "APA-RT", "APA-69", "Apa...Damned", "APA45"]
 
 # Two-letter country codes recognized at the end of a filename.  The common four are also accepted in mixed case ("Us", "Au").
 gCountries: set[str]={"US", "UK", "CA", "AU", "NZ", "SE", "DE", "SA", "IT", "FR", "NL", "IE", "JP", "DK", "FI", "ES"}
