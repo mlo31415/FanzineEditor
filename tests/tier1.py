@@ -2131,9 +2131,10 @@ def FilenameDecoding() -> None:
         R.Check(got == ("", "1980", [date.split()[1]]) and (plain.Month, plain.Year, plain.Notes) == ("", "1980", [date.split()[1]]),
                 f"'{date}' is meaningless as a date: the season isn't part of it, just the range (noted, as without the season) (mlo, 2026-12-05)", f"got {got}")
     for name in ("Son of Crudzine 3 Fallert, Louis 1969-07 Apa45 20 US.pdf", "Son of Crudzine 3 Fallert, Louis 1969-07 apa45 20 US.pdf",
-                 "Son of Crudzine 3 Fallert, Louis 1969-07 APA45 #20 US.pdf"):
+                 "Son of Crudzine 3 Fallert, Louis 1969-07 APA45 #20 US.pdf", "Tally-ho 5 Herndon, Larry 1969-07 Apa-45 20 US.pdf",
+                 "Tally-ho 5 Herndon, Larry 1969-07 APA-45 #20 US.pdf"):
         pf=ParseFilename(name, apas=list(dict.fromkeys((Settings().Get("apas") or [])+FIP.gDefaultApas)))
-        R.Check((pf.Mailing, pf.Year, pf.Month, pf.Country) == ("APA45 20", "1969", "July", "US"), f"APA45 is a known APA, in any case: {name!r} (mlo, 2026-12-05)",
+        R.Check((pf.Mailing, pf.Year, pf.Month, pf.Country) == ("APA45 20", "1969", "July", "US"), f"APA45 is a known APA, in any case and spelled Apa-45 too: {name!r} (mlo, 2026-12-05)",
                 f"got {(pf.Mailing, pf.Year, pf.Month, pf.Country)}")
     pf=ParseFilename("Blotter 3 Wild 1980.pdf")
     R.Check(pf.Month == "" and pf.Year == "1980", "but not a word that only begins like one ('Wild 1980')", f"got {(pf.Month, pf.Year)}")

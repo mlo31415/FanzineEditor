@@ -30,6 +30,8 @@ from dataclasses import dataclass, field
 # APAs recognized by default.  (FE keeps its own list in its settings file -- pass that in as apas= to override.)
 gDefaultApas: list[str]=["FAPA", "SAPS", "OMPA", "ANZAPA", "VAPA", "FLAP", "FWD", "FIDO", "TAPS", "APA-F", "APA-L", "APA:NESFA",
                          "WOOF", "SFPA", "KAPA", "N'APA", "Minneapa", "FHAPA", "EoD", "ANTSAPA", "APA-RT", "APA-69", "Apa...Damned", "APA45"]
+# Other spellings of APA names seen in filenames, and the name they stand for (as the Mailing column writes it)
+gApaSpellings: dict[str, str]={"APA-45": "APA45"}
 
 # Two-letter country codes recognized at the end of a filename.  The common four are also accepted in mixed case ("Us", "Au").
 gCountries: set[str]={"US", "UK", "CA", "AU", "NZ", "SE", "DE", "SA", "IT", "FR", "NL", "IE", "JP", "DK", "FI", "ES"}
@@ -245,8 +247,8 @@ def ParseFilename(filename: str, apas: list[str]|None=None, knownNames: KnownNam
         s=(s[:m.start()]+s[m.end():]).strip()
 
     # Numbered APA mailings can be anywhere after the series name.  (Unnumbered ones are only believed after the date.)
-    apaPat=_ApaPattern(apas or gDefaultApas)
-    canonical={a.lower(): a for a in (apas or gDefaultApas)}
+    apaPat=_ApaPattern((apas or gDefaultApas)+list(gApaSpellings))
+    canonical={a.lower(): a for a in (apas or gDefaultApas)}|{k.lower(): v for k, v in gApaSpellings.items()}
     mailings: list[str]=[]
     for m in reversed(list(apaPat.finditer(s))):
         if s[:m.start()].strip(" |") == "" or m.group("num") is None or m.group("num").lower() == "xx":
