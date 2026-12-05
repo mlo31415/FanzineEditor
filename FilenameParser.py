@@ -67,6 +67,8 @@ gDatePats: list[re.Pattern]=[
     re.compile(r"(?<![\w'])(?P<y>(?:1[89]|20)\d\d)(?P<m>0[1-9]|1[0-2])(?!\w)"),
     # 1979-Wi, 1987-Fall
     re.compile(rf"(?<![\w'])(?P<y>{_year})-(?P<s>{_season})(?![A-Za-z])"),
+    # Winter 1980, wi 1980 (and, after _Normalize, Wi-1980 and Winter1980)
+    re.compile(rf"(?<!\w)(?P<s>{_season})\.?,?\s+(?P<y>{_year})(?!\w)"),
     # 1981 Jan
     re.compile(rf"(?<![\w'])(?P<y>{_year})\s+(?P<mn>{_monthName})(?![a-z])"),
     # November 1990, Dec 26, 1953
