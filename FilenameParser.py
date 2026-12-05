@@ -67,8 +67,8 @@ gDatePats: list[re.Pattern]=[
     re.compile(r"(?<![\w'])(?P<y>(?:1[89]|20)\d\d)(?P<m>0[1-9]|1[0-2])(?!\w)"),
     # 1979-Wi, 1987-Fall
     re.compile(rf"(?<![\w'])(?P<y>{_year})-(?P<s>{_season})(?![A-Za-z])"),
-    # Winter 1980, wi 1980 (and, after _Normalize, Wi-1980 and Winter1980)
-    re.compile(rf"(?<!\w)(?P<s>{_season})\.?,?\s+(?P<y>{_year})(?!\w)"),
+    # Winter 1980, wi 1980 (and, after _Normalize, Wi-1980 and Winter1980); Winter 1980-81, Winter 1980-1981
+    re.compile(rf"(?<!\w)(?P<s>{_season})\.?,?\s+(?P<y>{_year})(?:-(?P<y2>\d\d|\d{{4}}))?(?!\w)"),
     # 1981 Jan
     re.compile(rf"(?<![\w'])(?P<y>{_year})\s+(?P<mn>{_monthName})(?![a-z])"),
     # November 1990, Dec 26, 1953
@@ -368,6 +368,15 @@ def _StoreDate(pf: ParsedFilename, m: re.Match) -> None:
             pf.Notes.append(f"{year}-{g['m']}")     # A range of years: "1961-63"
     elif g.get("s"):
         pf.Month=gSeasons[g["s"].lower()]
+        if g.get("y2"):
+            # A season spanning two years: "Winter 1980-81" is the winter at the start of 1981 (as FanzineDate reads it)
+            y2=int(g["y2"]) if len(g["y2"]) == 4 else int(year[:2])*100+int(g["y2"])
+            if y2 < int(year):
+                y2+=100         # "Winter 1999-00"
+            if pf.Month == "Winter" and y2 == int(year)+1:
+                pf.Year=str(y2)
+            else:
+                pf.Notes.append(f"{year}-{g['y2']}")     # Any other range is noted, as "1961-63" is
     elif g.get("mn"):
         pf.Month=next(x for x in gMonthNames if x.lower().startswith(g["mn"][:3].lower()))
 
