@@ -34,9 +34,9 @@ How old is updated=90
 # What apas should we recognize?  This is FE's only list of them.  Write each APA as the Mailing column writes it; other
 # spellings it may have in filenames or Notes can follow, separated by "|": "FWD|FIDO" means a mailing spelled either way
 # (in any case) is written "FWD".
-# When there are two (or more) names separated by "|", the first name is the preffered one.
+# When there are two (or more) names separated by "|", the first name is the prefered one.
 # (Kept in alphabetical order.)
-{"apas" :["ANTSAPA", "ANZAPA", "APA-69", "APA-F", "APA-L", "APA-Q", "APA-RT", "APA-V", "Apa...Damned", "APA45|APA-45", "APA:NESFA", "CULT", "EOD", "FAPA", "FHAPA", "FLAP", "FWD|FIDO", "IPSO", "KAPA", "Minneapa", "N'APA", "OMPA", "PADS", "ROMPA", "SAPS", "SFPA", "Shadow FAPA", "Shadow SFPA", "Spinoff", "TAPS", "Turbo-APA", "VAPA", "WOOF"]}
+{"apas" :["ANTSAPA", "ANZAPA", "APA-69", "APA-F", "APA-L", "APA-Q", "APA-RT", "APA-V", "Apa...Damned", "APA45|APA-45", "APA:NESFA", "APPLESAUCE", "CULT|The Cult", "EOD", "FAPA", "FHAPA", "FLAP", "FWD|FIDO", "IPSO", "KAPA", "LA'APA", "Minneapa", "N'APA", "OMPA", "PADS", "ROMPA", "SAPS", "SFPA", "Shadow FAPA", "Shadow SFPA", "Spinoff", "TAPS", "Turbo-APA", "VAPA", "WOOF"]}
 
 # Should we do logging of FTP progress. (This generates a lot of cruft which is useful primarily for debugging.)
 FTP Logging=False
