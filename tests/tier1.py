@@ -2119,12 +2119,17 @@ def FilenameDecoding() -> None:
         pf=ParseFilename(f"Blotter 3 Plimsoll {date}.pdf", knownNames=kn)
         R.Check((pf.Month, pf.Year, pf.Editor, pf.Whole) == (want, "1980", "Morton Plimsoll", "3"),
                 f"a season before the year: '{date}' -> {want}, and it isn't taken for part of the editor (mlo, 2026-12-05)", f"got {(pf.Month, pf.Year, pf.Editor, pf.Whole)}")
-    for date, want in (("Winter 1980-81", ("Winter", "1981", [])), ("wi 1980-1981", ("Winter", "1981", [])), ("Winter 1999-00", ("Winter", "2000", [])),
-                       ("Fall 1980-81", ("Fall", "1980", ["1980-81"])), ("Winter 1980-83", ("Winter", "1980", ["1980-83"]))):
+    for date, want in (("Winter 1980-81", ("Winter", "1981", [])), ("wi 1980-1981", ("Winter", "1981", [])), ("Winter 1999-00", ("Winter", "2000", []))):
         pf=ParseFilename(f"Blotter 3 Plimsoll {date}.pdf", knownNames=kn)
         got=(pf.Month, pf.Year, pf.Notes)
-        R.Check(got == want and pf.Editor == "Morton Plimsoll",
-                f"a season before a range of years: '{date}' -> {want[0]} {want[1]}" + (f", range noted" if want[2] else "") + " (mlo, 2026-12-05)", f"got {got}, editor {pf.Editor!r}")
+        R.Check(got == want and pf.Editor == "Morton Plimsoll", f"a winter spanning a one-year range: '{date}' -> Winter {want[1]} (mlo, 2026-12-05)",
+                f"got {got}, editor {pf.Editor!r}")
+    for date in ("Winter 1980-83", "Fall 1980-81"):
+        pf=ParseFilename(f"Blotter 3 Plimsoll {date}.pdf", knownNames=kn)
+        plain=ParseFilename(f"Blotter 3 Plimsoll {date.split()[1]}.pdf", knownNames=kn)
+        got=(pf.Month, pf.Year, pf.Notes)
+        R.Check(got == ("", "1980", [date.split()[1]]) and (plain.Month, plain.Year, plain.Notes) == ("", "1980", [date.split()[1]]),
+                f"'{date}' is meaningless as a date: the season isn't part of it, just the range (noted, as without the season) (mlo, 2026-12-05)", f"got {got}")
     pf=ParseFilename("Blotter 3 Wild 1980.pdf")
     R.Check(pf.Month == "" and pf.Year == "1980", "but not a word that only begins like one ('Wild 1980')", f"got {(pf.Month, pf.Year)}")
 

@@ -347,9 +347,22 @@ def _FindDate(s: str) -> re.Match|None:
         for m in pat.finditer(s):
             if s[:m.start()].strip(" |") == "":
                 continue
+            if m.groupdict().get("y2") and _WinterSpanYear(m.groupdict()) is None:
+                continue        # A season before any other range ("Winter 1980-83", "Fall 1980-81") isn't a date: just the range is
             if best is None or m.end() > best.end() or (m.end() == best.end() and m.start() < best.start()):
                 best=m
     return best
+
+
+# A winter spanning a one-year range -- "Winter 1980-81", "Winter 1980-1981", "Winter 1999-00" -- is the winter at the start of
+# the second year (as FanzineDate reads it): return that year.  None for any other season or range.
+def _WinterSpanYear(g: dict) -> int|None:
+    if gSeasons[g["s"].lower()] != "Winter" or not g["y"].isdigit():
+        return None
+    y2=int(g["y2"]) if len(g["y2"]) == 4 else int(g["y"][:2])*100+int(g["y2"])
+    if y2 < int(g["y"]):
+        y2+=100         # "Winter 1999-00"
+    return y2 if y2 == int(g["y"])+1 else None
 
 
 def _StoreDate(pf: ParsedFilename, m: re.Match) -> None:
@@ -369,14 +382,7 @@ def _StoreDate(pf: ParsedFilename, m: re.Match) -> None:
     elif g.get("s"):
         pf.Month=gSeasons[g["s"].lower()]
         if g.get("y2"):
-            # A season spanning two years: "Winter 1980-81" is the winter at the start of 1981 (as FanzineDate reads it)
-            y2=int(g["y2"]) if len(g["y2"]) == 4 else int(year[:2])*100+int(g["y2"])
-            if y2 < int(year):
-                y2+=100         # "Winter 1999-00"
-            if pf.Month == "Winter" and y2 == int(year)+1:
-                pf.Year=str(y2)
-            else:
-                pf.Notes.append(f"{year}-{g['y2']}")     # Any other range is noted, as "1961-63" is
+            pf.Year=str(_WinterSpanYear(g))     # (_FindDate accepts a season with a range only when this is a year)
     elif g.get("mn"):
         pf.Month=next(x for x in gMonthNames if x.lower().startswith(g["mn"][:3].lower()))
 
