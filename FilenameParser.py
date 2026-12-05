@@ -68,11 +68,12 @@ gNotEditorWords: set[str]={"supplement", "trailer", "special", "flyer", "announc
 
 gMonthNames: list[str]=["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 gSeasons: dict[str, str]={"sp": "Spring", "su": "Summer", "fa": "Fall", "wi": "Winter", "spring": "Spring", "summer": "Summer",
-                          "fall": "Fall", "autumn": "Fall", "winter": "Winter"}
+                          "fall": "Fall", "autumn": "Fall", "winter": "Winter",
+                          "spr": "Spring", "sum": "Summer", "fal": "Fall", "aut": "Fall", "win": "Winter"}
 
 _year=r"(?:1[89]|20)[\dx#]{2}"      # Allows 196x, 19xx and 196#
 _monthName=r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?"
-_season=r"(?i:Spring|Summer|Fall|Autumn|Winter|Sp|Su|Fa|Wi)"      # Any case: "1980-Wi", "1980-wi", "1980-WINTER"
+_season=r"(?i:Spring|Summer|Fall|Autumn|Winter|Spr|Sum|Fal|Aut|Win|Sp|Su|Fa|Wi)"      # Any case: "1980-Wi", "1980-win", "1980-WINTER"
 gDatePats: list[re.Pattern]=[
     # 1987, 1987-11, 1987-11-04, 1961-63 (a range), 19xx-xx, 1966c, 1998-03a
     re.compile(rf"(?<![\w'])(?P<y>{_year})(?:-(?P<m>\d\d?|xx)(?:-(?P<d>\d\d?|xx))?)?(?P<sfx>[ac])?(?!\w)"),

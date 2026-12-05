@@ -2112,6 +2112,13 @@ def FilenameDecoding() -> None:
     for season, want in (("Wi", "Winter"), ("wi", "Winter"), ("WI", "Winter"), ("winter", "Winter"), ("SPRING", "Spring"), ("su", "Summer"), ("Autumn", "Fall")):
         pf=ParseFilename(f"Blotter 3 1980-{season}.pdf")
         R.Check((pf.Month, pf.Year) == (want, "1980"), f"a season after the year, in any case: '1980-{season}' -> {want} (mlo, 2026-12-05)", f"got {(pf.Month, pf.Year)}")
+    for name, want in (("Future Times v6n7 Anderson, L. J. 2003-Fal ASFS US.pdf", ("Fall", "2003")), ("Letters from Prison 11-14 White 1986-Win.pdf", ("Winter", "1986")),
+                       ("Letters from Prison 11-14 White Fal 1986.pdf", ("Fall", "1986")), ("Blotter 3 1980-Spr.pdf", ("Spring", "1980")),
+                       ("Blotter 3 1980-sum.pdf", ("Summer", "1980")), ("Blotter 3 Aut 1980.pdf", ("Fall", "1980")), ("Blotter 3 WIN 1980-81.pdf", ("Winter", "1981"))):
+        pf=ParseFilename(name)
+        R.Check((pf.Month, pf.Year) == want, f"three-letter seasons too: {name!r} -> {want} (mlo, 2026-12-05)", f"got {(pf.Month, pf.Year)}")
+    pf=ParseFilename("Letters from Prison 11-14 White Fal 1986.pdf")
+    R.Check("Fal" not in pf.Editor and pf.Whole == "11-14", "...and the season isn't left in the editor", f"{pf.Editor!r} {pf.Whole!r}")
     pf=ParseFilename("Blotter 3 1980-Wild.pdf")
     R.Check(pf.Month == "" and pf.Year == "1980", "but not a word that only begins like one ('1980-Wild')", f"got {(pf.Month, pf.Year)}")
     for date, want in (("Winter 1980", "Winter"), ("Wi 1980", "Winter"), ("wi-1980", "Winter"), ("SPRING1980", "Spring"), ("Fall, 1980", "Fall"),
