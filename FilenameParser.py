@@ -27,11 +27,22 @@ import sys
 from dataclasses import dataclass, field
 
 
-# APAs recognized by default.  (FE keeps its own list in its settings file -- pass that in as apas= to override.)
-gDefaultApas: list[str]=["FAPA", "SAPS", "OMPA", "ANZAPA", "VAPA", "FLAP", "FWD", "FIDO", "TAPS", "APA-F", "APA-L", "APA:NESFA",
-                         "WOOF", "SFPA", "KAPA", "N'APA", "Minneapa", "FHAPA", "EoD", "ANTSAPA", "APA-RT", "APA-69", "Apa...Damned", "APA45"]
-# Other spellings of APA names seen in filenames, and the name they stand for (as the Mailing column writes it)
-gApaSpellings: dict[str, str]={"APA-45": "APA45"}
+# The APAs to recognize are the "apas" setting in FE's settings file, passed in as apas=.  An entry may give other
+# spellings after the APA's name, separated by "|" (as FanacAnalyzer's Known APAs setting does): "APA45|APA-45" means a
+# mailing spelled either way (in any case) belongs to the APA written "APA45" -- the first spelling is the one written.
+# Returns every spelling, lowercased, and the name it stands for.
+def ApaSpellings(apas: list[str]|None) -> dict[str, str]:
+    spellings: dict[str, str]={}
+    for entry in apas or []:
+        names=[x.strip() for x in entry.split("|") if x.strip() != ""]
+        for name in names:
+            spellings.setdefault(name.lower(), names[0])
+    return spellings
+
+
+# A regex alternation matching any of the spellings (longest first, so "APA-L" is tried before a shorter name)
+def ApaAlternation(spellings: dict[str, str]) -> str:
+    return "|".join(re.escape(s) for s in sorted(spellings, key=len, reverse=True))
 
 # Two-letter country codes recognized at the end of a filename.  The common four are also accepted in mixed case ("Us", "Au").
 gCountries: set[str]={"US", "UK", "CA", "AU", "NZ", "SE", "DE", "SA", "IT", "FR", "NL", "IE", "JP", "DK", "FI", "ES"}
@@ -247,8 +258,8 @@ def ParseFilename(filename: str, apas: list[str]|None=None, knownNames: KnownNam
         s=(s[:m.start()]+s[m.end():]).strip()
 
     # Numbered APA mailings can be anywhere after the series name.  (Unnumbered ones are only believed after the date.)
-    apaPat=_ApaPattern((apas or gDefaultApas)+list(gApaSpellings))
-    canonical={a.lower(): a for a in (apas or gDefaultApas)}|{k.lower(): v for k, v in gApaSpellings.items()}
+    canonical=ApaSpellings(apas)
+    apaPat=_ApaPattern(canonical)
     mailings: list[str]=[]
     for m in reversed(list(apaPat.finditer(s))):
         if s[:m.start()].strip(" |") == "" or m.group("num") is None or m.group("num").lower() == "xx":
@@ -327,8 +338,8 @@ def _IsCountry(s: str) -> bool:
     return s in gCountries or s.upper() in gCountriesAnyCase
 
 
-def _ApaPattern(apas: list[str]) -> re.Pattern:
-    alts="|".join(re.escape(a) for a in sorted(apas, key=len, reverse=True))
+def _ApaPattern(spellings: dict[str, str]) -> re.Pattern:
+    alts=ApaAlternation(spellings) or "(?!)"        # (With no APAs, a pattern that never matches)
     return re.compile(rf"(?<![\w'-])(?P<apa>{alts})(?![A-Za-z])\s*#?\s*(?P<num>\d+|xx)?(?:\s?(?P<pm>pm|sup))?(?![\w])", flags=re.IGNORECASE)
 
 
@@ -560,6 +571,9 @@ def main(argv: list[str]) -> None:
         print("Usage: python FilenameParser.py <file of filenames> [<file of known fan names>]")
         return
     knownNames=KnownNames.Load(argv[2]) if len(argv) > 2 else None
+    from Settings import Settings
+    Settings().Load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "FanzinesEditor settings.txt"))
+    apas=Settings().Get("apas")      # FE's list of APAs
 
     with open(argv[1], encoding="utf-8") as f:
         filenames=[x.strip() for x in f if x.strip().lower().endswith(".pdf")]
@@ -570,7 +584,7 @@ def main(argv: list[str]) -> None:
     with open(outpath, "w", encoding="utf-8") as f:
         f.write("\t".join(cols)+"\n")
         for fn in filenames:
-            pf=ParseFilename(fn, knownNames=knownNames)
+            pf=ParseFilename(fn, apas=apas, knownNames=knownNames)
             row=[pf.Filename, pf.DisplayText, pf.Series, pf.Issue, pf.Whole, pf.Vol, pf.Num, pf.Month, pf.Day, pf.Year,
                  pf.Editor, pf.Mailing, pf.Country, "; ".join(pf.Notes), "; ".join(pf.Credits), "; ".join(pf.Flags)]
             f.write("\t".join(row)+"\n")

@@ -27,7 +27,7 @@ from FanzineDateTime import FanzineDate, InterpretRelativeWords
 from FanzineIndexPageTableRow import FanzineIndexPageTableRow
 from FanzineIndexPageOrdering import AnalyzeOrdering as AnalyzeFIPOrdering, ParseMessyNumber
 from MasterTags import MasterTags, SplitTags
-from FilenameParser import ParseFilename, KnownNames, gDefaultApas
+from FilenameParser import ParseFilename, KnownNames, ApaSpellings, ApaAlternation
 from EditTagsDialog import EditTagsDialog
 
 from FTP import FTP
@@ -942,7 +942,7 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
     #   - if the page's other issues write their date into the Display Text ("Fanzine Name XYZ March 2009"), so does the new one;
     #   - with no Mailing column, an APA mailing gets one, added just left of Notes.
     def FillInFromFilenames(self, rows: list[FanzineIndexPageTableRow]) -> None:
-        apas=list(dict.fromkeys((Settings().Get("apas") or [])+gDefaultApas))     # FE's own list (and its spellings) first
+        apas=Settings().Get("apas")     # FE's list of APAs (an entry may add other spellings: "APA45|APA-45")
         knownNames=KnownFanNames(self)
         pageEditors=[x.strip() for line in self.Datasource.Editors.split("\n") for x in line.split("|")       # "fancyName|displayName"
                      if x.strip() != "" and not re.search(r"uncredited|various", x, flags=re.IGNORECASE)]
@@ -3406,11 +3406,12 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
 
         # Look through the rows and extract mailing info, if any
         # We're looking for things like [for/in] <apa> nnn. Parhaps, more than one separated by commas or ampersands
-        apas: list[str]=Settings().Get("apas")
-        if len(apas) == 0:
+        spellings=ApaSpellings(Settings().Get("apas"))      # Every spelling of each APA -> the name the Mailing column writes
+        if len(spellings) == 0:
             LogError(f"ExtractApaMailings() could not read apa list from settings.txt")
+            return
         # Now turn this into a pattern
-        patapas="|".join(apas)
+        patapas=ApaAlternation(spellings)
         for i, row in enumerate(self._Datasource.Rows):
             note=row[notescol]
             #note=RemoveHyperlink(note)  # Some apa mailing entries are hyperlinked and those hyperlinks are a nuisance.  WQe now add them automatically, so they can go for now.
@@ -3433,7 +3434,7 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
                 # We found a mailing.  Add it to the temporary list of mailings and remove it from the mailings column
                 if mailings[i]:
                     mailings[i]+=" & "
-                mailings[i]+=m.groups()[0]+" "+m.groups()[1]
+                mailings[i]+=spellings.get(m.groups()[0].lower(), m.groups()[0])+" "+m.groups()[1]
                 if m.groups()[2]:
                     mailings[i]+= " postmailing"
                 note=re.sub(pat, "", note, count=1, flags=re.IGNORECASE).strip()  # Remove the matched text

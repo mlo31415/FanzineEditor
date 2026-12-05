@@ -28,7 +28,7 @@ from ClassicFanzinesLine import ClassicFanzinesLine, ClassicFanzinesDate
 from DeltaTracker import DeltaTracker
 from FanzineIndexPageTableRow import FanzineIndexPageTableRow
 from FanzineNames import FanzineNames
-from FilenameParser import ParseFilename, KnownNames
+from FilenameParser import ParseFilename, KnownNames, ApaSpellings
 from Settings import Settings
 from WxDataGrid import ColDefinitionsList, ColDefinition
 
@@ -2103,7 +2103,7 @@ def FilenameDecoding() -> None:
         ("Snark v3n4 Vole, Hortense 1991.pdf", ("Whole", "Vol", "Num"), ("", "3", "4"), "volume and number"),
         ("HOLD Snark 9 Vole, Hortense 1992 - Copy.pdf", ("Series", "Whole", "Year"), ("Snark", "9", "1992"), "queue markers are stripped"),
     ):
-        pf=ParseFilename(filename, knownNames=kn)
+        pf=ParseFilename(filename, apas=Settings().Get("apas"), knownNames=kn)
         R.Check(Got(pf, *fields) == want, f"{filename!r}: {why}", f"got {Got(pf, *fields)}")
     pf=ParseFilename("HOLD Snark 9 Vole, Hortense 1992 - Copy.pdf", knownNames=kn)
     R.Check("hold" in pf.Flags and "copy" in pf.Flags, "...and reported as flags", str(pf.Flags))
@@ -2133,9 +2133,32 @@ def FilenameDecoding() -> None:
     for name in ("Son of Crudzine 3 Fallert, Louis 1969-07 Apa45 20 US.pdf", "Son of Crudzine 3 Fallert, Louis 1969-07 apa45 20 US.pdf",
                  "Son of Crudzine 3 Fallert, Louis 1969-07 APA45 #20 US.pdf", "Tally-ho 5 Herndon, Larry 1969-07 Apa-45 20 US.pdf",
                  "Tally-ho 5 Herndon, Larry 1969-07 APA-45 #20 US.pdf"):
-        pf=ParseFilename(name, apas=list(dict.fromkeys((Settings().Get("apas") or [])+FIP.gDefaultApas)))
+        pf=ParseFilename(name, apas=Settings().Get("apas"))
         R.Check((pf.Mailing, pf.Year, pf.Month, pf.Country) == ("APA45 20", "1969", "July", "US"), f"APA45 is a known APA, in any case and spelled Apa-45 too: {name!r} (mlo, 2026-12-05)",
                 f"got {(pf.Mailing, pf.Year, pf.Month, pf.Country)}")
+
+    R.Section("The settings file's 'apas' list is FE's only list of APAs; '|' adds other spellings (mlo, 2026-12-05)")
+    apas=["FAPA", "FWD|FIDO", "Shadow FAPA", "EOD", "Apa...Damned"]
+    for name, want in (("Blotter 3 Plimsoll 1980 FIDO 11 US.pdf", "FWD 11"), ("Blotter 3 Plimsoll 1980 fwd 11 US.pdf", "FWD 11"),
+                       ("Blotter 3 Plimsoll 1980 Shadow FAPA 12 US.pdf", "Shadow FAPA 12"), ("Blotter 3 Plimsoll 1980 EoD 7 US.pdf", "EOD 7"),
+                       ("Blotter 3 Plimsoll 1980 Apa...Damned 3 US.pdf", "Apa...Damned 3"), ("Blotter 3 Plimsoll 1980 ApaXYZDamned 3 US.pdf", "")):
+        pf=ParseFilename(name, apas=apas)
+        R.Check(pf.Mailing == want, f"{name!r} -> {want!r}", f"got {pf.Mailing!r}")
+    R.Check(ParseFilename("Blotter 3 Plimsoll 1980 FAPA 11 US.pdf").Mailing == "", "with no list, no APA is recognized (there's no built-in list)")
+    for apa in ("FAPA", "FWD", "APA45", "N'APA", "Minneapa", "EOD", "Shadow FAPA", "Turbo-APA"):
+        R.Check(apa in ApaSpellings(Settings().Get("apas")).values(), f"the settings file lists {apa}")
+
+    w=OpenPage("Apollo")
+    iNotes=[CanonHeader(h) for h in w.Datasource.ColHeaders].index("Notes")
+    rows=[r for r in w.Datasource.Rows if r.IsNormalRow][:2]
+    rows[0][iNotes]="for Apa-45 20"
+    rows[1][iNotes]="In FIDO 11 and ApaXYZDamned 3"
+    w.ExtractApaMailings()
+    iMailing=[CanonHeader(h) for h in w.Datasource.ColHeaders].index("Mailing")
+    R.Check((rows[0][iMailing], rows[1][iMailing]) == ("APA45 20", "FWD 11"), "Extract mailings from Notes: other spellings are written as the list names the APA",
+            str((rows[0][iMailing], rows[1][iMailing])))
+    R.Check("ApaXYZDamned 3" in rows[1][iNotes], "...and a name's punctuation isn't a pattern ('Apa...Damned' doesn't match 'ApaXYZDamned')", repr(rows[1][iNotes]))
+    w.Destroy()
     pf=ParseFilename("Blotter 3 Wild 1980.pdf")
     R.Check(pf.Month == "" and pf.Year == "1980", "but not a word that only begins like one ('Wild 1980')", f"got {(pf.Month, pf.Year)}")
 
