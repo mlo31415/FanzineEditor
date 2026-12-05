@@ -2109,6 +2109,11 @@ def FilenameDecoding() -> None:
     R.Check("hold" in pf.Flags and "copy" in pf.Flags, "...and reported as flags", str(pf.Flags))
     pf=ParseFilename("Blotter 7 Plimsoll 1982.pdf")
     R.Check(pf.Editor == "Plimsoll", "without a names table, a single name is left as it is", pf.Editor)
+    for season, want in (("Wi", "Winter"), ("wi", "Winter"), ("WI", "Winter"), ("winter", "Winter"), ("SPRING", "Spring"), ("su", "Summer"), ("Autumn", "Fall")):
+        pf=ParseFilename(f"Blotter 3 1980-{season}.pdf")
+        R.Check((pf.Month, pf.Year) == (want, "1980"), f"a season after the year, in any case: '1980-{season}' -> {want} (mlo, 2026-12-05)", f"got {(pf.Month, pf.Year)}")
+    pf=ParseFilename("Blotter 3 1980-Wild.pdf")
+    R.Check(pf.Month == "" and pf.Year == "1980", "but not a word that only begins like one ('1980-Wild')", f"got {(pf.Month, pf.Year)}")
 
     R.Section("A new issue's cells are filled in from its filename")
     FreshServer()

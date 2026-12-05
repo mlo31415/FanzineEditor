@@ -59,14 +59,14 @@ gSeasons: dict[str, str]={"sp": "Spring", "su": "Summer", "fa": "Fall", "wi": "W
 
 _year=r"(?:1[89]|20)[\dx#]{2}"      # Allows 196x, 19xx and 196#
 _monthName=r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?"
-_season=r"(?:Spring|Summer|Fall|Autumn|Winter|Sp|Su|Fa|Wi)"
+_season=r"(?i:Spring|Summer|Fall|Autumn|Winter|Sp|Su|Fa|Wi)"      # Any case: "1980-Wi", "1980-wi", "1980-WINTER"
 gDatePats: list[re.Pattern]=[
     # 1987, 1987-11, 1987-11-04, 1961-63 (a range), 19xx-xx, 1966c, 1998-03a
     re.compile(rf"(?<![\w'])(?P<y>{_year})(?:-(?P<m>\d\d?|xx)(?:-(?P<d>\d\d?|xx))?)?(?P<sfx>[ac])?(?!\w)"),
     # 196502
     re.compile(r"(?<![\w'])(?P<y>(?:1[89]|20)\d\d)(?P<m>0[1-9]|1[0-2])(?!\w)"),
     # 1979-Wi, 1987-Fall
-    re.compile(rf"(?<![\w'])(?P<y>{_year})-(?P<s>{_season})(?![a-z])"),
+    re.compile(rf"(?<![\w'])(?P<y>{_year})-(?P<s>{_season})(?![A-Za-z])"),
     # 1981 Jan
     re.compile(rf"(?<![\w'])(?P<y>{_year})\s+(?P<mn>{_monthName})(?![a-z])"),
     # November 1990, Dec 26, 1953
