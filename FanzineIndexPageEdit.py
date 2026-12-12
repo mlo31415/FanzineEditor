@@ -444,8 +444,8 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
         #self.LocalDirectoryRoot=Settings().Get("Local Directory Root", ".")
 
         # Position the window on the screen it was on before (or on a visible one, if that one's gone)
-        tlwp=Settings("FanzinesEditor positions.json").Get("Index Page Window Position")
-        tlws=Settings("FanzinesEditor positions.json").Get("Index Page Window Size")
+        tlwp=Settings("FanzinesEditor state.json").Get("Index Page Window Position")
+        tlws=Settings("FanzinesEditor state.json").Get("Index Page Window Size")
         RestoreWindowPlacement(self, tlwp, tlws)
 
         self._savedSignature=0   # We need this member. MarkAsSaved() will initialize it
@@ -616,9 +616,9 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
 
         # Save the window's position
         pos=self.GetPosition()
-        Settings("FanzinesEditor positions.json").Put("Index Page Window Position", (pos.x, pos.y))
+        Settings("FanzinesEditor state.json").Put("Index Page Window Position", (pos.x, pos.y))
         size=self.GetSize()
-        Settings("FanzinesEditor positions.json").Put("Index Page Window Size", (size.width, size.height))
+        Settings("FanzinesEditor state.json").Put("Index Page Window Size", (size.width, size.height))
 
         self.EndModal(wx.OK)
 

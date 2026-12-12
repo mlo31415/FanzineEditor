@@ -1830,7 +1830,7 @@ def WindowPlacement() -> None:
         bar=wx.Rect(r.x, r.y, r.width, 30)
         return any(bar.Intersects(a) and bar.Intersect(a).width >= min(100, r.width) for a in areas)
 
-    saved=Settings("FanzinesEditor positions.json").Dict       # In memory only: this dictionary has no file
+    saved=Settings("FanzinesEditor state.json").Dict       # In memory only: this dictionary has no file
     try:
         saved["Index Page Window Position"]=(40000, 40000)        # Where a now-unplugged monitor was
         saved["Index Page Window Size"]=(900, 600)

@@ -28,7 +28,7 @@ Log Errors.txt
 *.log
 
 # Runtime / per-user state
-FanzinesEditor positions.json
+FanzinesEditor state.json
 
 # Test results (tests/results/tier1.txt etc.) -- rewritten by every run
 tests/results/

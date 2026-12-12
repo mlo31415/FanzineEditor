@@ -99,6 +99,31 @@ class HangWatchdog:
         return "\n".join(f"--- thread {names.get(ident, ident)}:\n"+"".join(traceback.format_stack(frame)) for ident, frame in frames)
 
 
+# For users upgrading from an older release: if a settings/state file is on disk only under an
+# older name -- one differing just in case (e.g. "...State.json"), or an explicit old name passed
+# in (e.g. the former "...positions.json") -- rename it to the current name so their saved data
+# carries over.  A no-op once a file with the current name exists.
+def _UseCanonicalFilename(path: str, *oldNames: str) -> None:
+    folder, want=os.path.split(str(path))
+    folder=folder or "."
+    try:
+        here=os.listdir(folder)
+    except OSError:
+        return
+    if want in here:
+        return
+    for old in [*oldNames, *(n for n in here if n.lower() == want.lower())]:
+        old=os.path.basename(str(old))
+        src=os.path.join(folder, old)
+        if old != want and os.path.exists(src):
+            try:
+                os.rename(src, src+".tmp~")
+                os.rename(src+".tmp~", os.path.join(folder, want))
+            except OSError:
+                pass
+            return
+
+
 def main():
 
     # Initialize wx
@@ -138,12 +163,17 @@ def main():
     Log(f"{homedir=}")
     Log(f"{sys.executable=}")
 
+    # Carry a user's saved settings/window state over from an older release's filename (a case
+    # change, or the window state's former name "FanzinesEditor positions.json").
+    _UseCanonicalFilename(os.path.join(homedir, "FanzinesEditor settings.txt"))
+    _UseCanonicalFilename(os.path.join(homedir, "FanzinesEditor state.json"), "FanzinesEditor positions.json")
+
     # Load the global settings dictionary
     Log(f"Settings().Load({os.path.join(homedir, 'FanzinesEditor settings.txt')})")
     Settings().Load(os.path.join(homedir, "FanzinesEditor settings.txt"), MustExist=True)
     Log(Settings().Dump())
-    Settings("FanzinesEditor positions.json").Load(os.path.join(homedir, "FanzinesEditor positions.json"), MustExist=True, SuppressMessageBox=True)
-    Log(Settings("FanzinesEditor positions.json").Dump())
+    Settings("FanzinesEditor state.json").Load(os.path.join(homedir, "FanzinesEditor state.json"), MustExist=True, SuppressMessageBox=True)
+    Log(Settings("FanzinesEditor state.json").Dump())
 
     # Load the PDF page-header logo once. It is stamped onto uploaded PDFs' headers (see FanzineIndexPageEdit).
     # A missing or unreadable file is non-fatal -- headers simply carry no logo.
@@ -544,8 +574,8 @@ class FanzinesEditorWindow(FanzinesGridGen):
         self._listChanges: dict[str, ClassicFanzinesLine|None]={}
 
         # Position the window on the screen it was on before at the size it was before
-        tlwp=Settings("FanzinesEditor positions.json").Get("Top Level Window Position")
-        tlws=Settings("FanzinesEditor positions.json").Get("Top Level Window Size")
+        tlwp=Settings("FanzinesEditor state.json").Get("Top Level Window Position")
+        tlws=Settings("FanzinesEditor state.json").Get("Top Level Window Size")
         RestoreWindowPlacement(self, tlwp, tlws)        # (On a visible screen, even if that one's gone)
 
         # Load the server->local directory table
@@ -654,9 +684,9 @@ class FanzinesEditorWindow(FanzinesGridGen):
 
         # Save the window's position
         pos=self.GetPosition()
-        Settings("FanzinesEditor positions.json").Put("Top Level Window Position", (pos.x, pos.y))
+        Settings("FanzinesEditor state.json").Put("Top Level Window Position", (pos.x, pos.y))
         size=self.GetSize()
-        Settings("FanzinesEditor positions.json").Put("Top Level Window Size", (size.width, size.height))
+        Settings("FanzinesEditor state.json").Put("Top Level Window Size", (size.width, size.height))
 
         self.Destroy()
         LogClose()
