@@ -2387,12 +2387,46 @@ def EmptyMailingColumn() -> None:
     w.Destroy()
 
 
+def RedundantPdfColumn() -> None:
+    R.Section("A PDF column is deleted on upload when every issue row is marked PDF (mlo, 2026-12-15)")
+    FreshServer()
+    w=OpenPage("Apollo")
+    iPdf=w.Datasource.ColHeaderIndex("pdf")
+    R.Check(iPdf != -1 and all(r[iPdf].strip() == "PDF" for r in w.Datasource.Rows if r.IsNormalRow),
+            "Apollo's page has a PDF column with every issue row marked PDF", str(w.Datasource.ColHeaders))
+
+    # A text row and a link row, neither marked PDF: neither is an issue, so neither keeps the redundant column.
+    extra=w.Datasource.AppendEmptyRows(2)
+    extra[0].IsTextRow=True
+    extra[0][0]="Some notes about these issues"
+    extra[1].IsLinkRow=True
+    extra[1][0]="https://example.org/elsewhere.html"
+    Upload(w)
+    R.Check(w.Datasource.ColHeaderIndex("pdf") == -1 and w.wxGrid.GetNumberCols() == w.Datasource.NumCols
+            and all(len(r.Cells) == w.Datasource.NumCols for r in w.Datasource.Rows),
+            "every issue row marked PDF (the text and link rows aside): the column is gone, from the datasource and the grid", str(w.Datasource.ColHeaders))
+    R.Check(any(r.IsTextRow for r in w.Datasource.Rows) and any(r.IsLinkRow for r in w.Datasource.Rows), "the text and link rows are still there")
+    w.Destroy()
+    w=OpenPage("Apollo")
+    R.Check(w.Datasource.ColHeaderIndex("pdf") == -1, "and from the page as published")
+    w.Destroy()
+
+    # One issue row left unmarked: the column still tells the reader something, so it's kept.
+    FreshServer()
+    w=OpenPage("Apollo")
+    iPdf=w.Datasource.ColHeaderIndex("pdf")
+    [r for r in w.Datasource.Rows if r.IsNormalRow][0][iPdf]=""
+    Upload(w)
+    R.Check(w.Datasource.ColHeaderIndex("pdf") != -1, "one issue row not marked PDF: the column is kept", str(w.Datasource.ColHeaders))
+    w.Destroy()
+
+
 def CanonHeader(h: str) -> str:
     from HelpersPackage import CanonicizeColumnHeaders
     return CanonicizeColumnHeaders(h)
 
 
-for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, BringEverythingUpToDate, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement, DisplayPdfAndShowFip, MainWindowMenu, FilenameDecoding, AddNewIssuesPaths, FilenamePageHints, NewRowHighlight, EmptyMailingColumn):
+for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, BringEverythingUpToDate, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement, DisplayPdfAndShowFip, MainWindowMenu, FilenameDecoding, AddNewIssuesPaths, FilenamePageHints, NewRowHighlight, EmptyMailingColumn, RedundantPdfColumn):
     try:
         group()
     except Exception:

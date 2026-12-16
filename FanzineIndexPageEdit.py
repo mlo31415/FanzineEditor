@@ -1249,6 +1249,15 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
             self.Datasource.DeleteColumn(iMailing)
             self._dataGrid.RefreshWxGridFromDatasource()
 
+        # If every row that isn't a link or text row is marked PDF, the PDF column tells the reader nothing and isn't
+        # uploaded: delete it. (Like the Mailing deletion above, done after the Updated decision so removing a redundant
+        # column alone isn't flagged as a change on the Classic list.)
+        iPdf=self.Datasource.ColHeaderIndex("pdf")
+        if iPdf != -1 and all(row[iPdf].strip() != "" for row in self.Datasource.Rows if row.IsNormalRow):
+            Log("OnUpload: deleting the redundant PDF column (every issue row is a PDF)")
+            self.Datasource.DeleteColumn(iPdf)
+            self._dataGrid.RefreshWxGridFromDatasource()
+
         # We may need to move the files
         localDirectoryRootPath=Settings().Get("Local Directory Root Path", default="")
         localDirectoryPath=""
