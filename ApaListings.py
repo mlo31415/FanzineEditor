@@ -5,12 +5,16 @@ from __future__ import annotations
 # FanzineIndexPageEdit.
 #
 # The files are the "APA listings" setting in FE's settings file.  Each is a CSV with one row per fanzine and at least these
-# columns (in any order; others are ignored):
+# columns (in any order, and in upper or lower case; others are ignored):
 #   title           The fanzine's title, ending in its issue number if it has one: "BONZER 1", "Doxa V4 No 1", "Spartacus no 53"
 #   1st Editor      Also "Editor 2", "Editor 3" and "Editor 4", if there are any
 #   apa             The name of the APA: one of the "apas" setting's
 #   mailing         The number of the mailing
-#   Mailing date    MM/DD/YY or Mon-YY.  May be blank.
+#   Mailing date    10/15/61, Sep-61, "Fall (August) 1937", or Excel's number for a date (17349).  May be blank.
+# The issue number may instead be in columns of its own, as in the list of FAPA made from Robert Lichtman's:
+#   Vol, No         The volume and number, in digits or Roman numerals
+#   Issue #         The whole number
+# Editors may be written "Warner, Harry, Jr." as well as "Harry Warner, Jr."
 #
 # An issue is taken to be the one listed if the title, the issue number and an editor's last name agree, and the mailing's
 # date fits the issue's.  Anything doubtful is left out: it's better to propose nothing than something wrong.
@@ -19,6 +23,7 @@ import csv
 import os
 import re
 from collections import Counter
+from datetime import datetime, timedelta
 
 from FanzineDateTime import MonthNameToInt
 from FilenameParser import ApaSpellings
@@ -32,6 +37,7 @@ gRequiredColumns=["title", "1st Editor", "apa", "mailing", "Mailing date"]
 # A mailing may come this many months before an issue's date (issues are sometimes dated late) or after it
 gMonthsBefore=4
 gMonthsAfter=12
+gMonthsAfterUnnumbered=6        # Without a number, next year's issue of an annual would fit as well
 
 
 # One fanzine in one mailing
@@ -52,9 +58,21 @@ def TitleKey(title: str) -> str:
     return re.sub(r"^(?:the|an?) (?=.)|(?<=.) the$", "", s)
 
 
-# Issue numbers are compared ignoring case and leading zeros
+# Issue numbers are compared ignoring case and leading zeros, and however a double issue is written: "47/48", "47 & 48", "47-48"
+# (A number in parentheses comes out of Excel negative: "(1)" -> "-1".)
 def NumberKey(num: str) -> str:
-    return num.strip().lstrip("#").lstrip("0").lower()
+    return re.sub(r"\s*[/&-]\s*", "-", num.strip()).lstrip("#-").lstrip("0").lower()
+
+
+# A volume or number from a column of its own, in digits or Roman numerals.  "" if it's something else (they can be whimsical).
+def SerialKey(num: str) -> str:
+    num=num.replace(" ", "").upper()
+    if re.fullmatch(r"\d+[A-Z]?", num):
+        return NumberKey(num)
+    if num == "" or not re.fullmatch(r"(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})", num):
+        return ""
+    values=[{"I": 1, "V": 5, "X": 10, "L": 50, "C": 100}[c] for c in num]
+    return str(sum(-v if v < after else v for v, after in zip(values, values[1:]+[0])))
 
 
 # Split "Doxa V4 No 1" into its title, volume and number, all as keys.  (Volume and number are "" if there aren't any.)
@@ -78,17 +96,34 @@ def LastNames(editors: str) -> set[str]:
     return names
 
 
+# The last names in one of a list's editor columns, which may have a name last-name-first: "Warner, Harry, Jr."
+def _ListedLastNames(editor: str) -> set[str]:
+    m=re.match(r"([^\s,]+),\s*(?!(?:jr|sr|ii|iii|iv)\b)", editor.strip(), flags=re.IGNORECASE)
+    return LastNames(m[1] if m is not None else editor)
+
+
 # A listing's mailing date as a count of months, or None if it's blank or can't be understood
 def _MailingMonth(date: str) -> int|None:
-    m=re.match(r"(\d+)/\d+/(\d\d)$", date.strip())
+    date=date.strip()
+    if re.fullmatch(r"\d{5}", date):       # Excel's count of days
+        day=datetime(1899, 12, 30)+timedelta(days=int(date))
+        return 12*day.year+day.month
+    m=re.match(r"(\d+)/\d+/(\d\d|\d{4})$", date)
     if m is not None:
         month, year=int(m[1]), int(m[2])
     else:
-        m=re.match(r"([a-z]+)-(\d\d)$", date.strip(), flags=re.IGNORECASE)
-        if m is None or MonthNameToInt(m[1]) is None:
+        m=re.match(r"(.*\D)(\d\d|\d{4})$", date)
+        if m is None:
             return None
-        month, year=MonthNameToInt(m[1]), int(m[2])
-    return 12*(year+(1900 if year > 30 else 2000))+month
+        # There may be both a season and a month: "Fall (August) 1937".  Believe the month.
+        words=[w for w in re.findall(r"[a-z]+", m[1].lower()) if MonthNameToInt(w) is not None]
+        words.sort(key=lambda w: w[:3] in ("spr", "sum", "fal", "aut", "win"))
+        if not words:
+            return None
+        month, year=MonthNameToInt(words[0]), int(m[2])
+    if year < 100:
+        year+=1900 if year > 30 else 2000
+    return 12*year+month
 
 
 # The first and last months an issue's date could mean, or None if there's no usable year
@@ -130,11 +165,12 @@ class ApaListings:
         with open(path, encoding="utf-8-sig", newline="") as f:
             reader=csv.DictReader(f, restval="")
             columns=list(reader.fieldnames or [])
+            reader.fieldnames=[col.strip().lower() for col in columns]
             rows=list(reader)
         if not columns:
             self._AddProblem(path, "The file is empty.")
             return
-        missing=[col for col in gRequiredColumns if col not in columns]
+        missing=[col for col in gRequiredColumns if col.lower() not in reader.fieldnames]
         if missing:
             def Quoted(cols: list[str]) -> str:
                 return ", ".join(f'"{col}"' for col in cols)
@@ -143,22 +179,46 @@ class ApaListings:
                                    f"Columns in the file's first line: {Quoted([col for col in columns if col.strip() != ''])}")
             return
         dates: dict[tuple[str, str], Counter]={}        # (APA, mailing) -> the dates its rows give (None if blank), and how often
+        spoiled=0
         for row in rows:
             mailing=row["mailing"].strip()
             if NumberKey(mailing) == "":        # (SFPA's list has a mailing 0, for the fanzines which led up to the first one)
                 continue
+            if re.fullmatch(r"\d{5,}", mailing):        # Excel has turned something like "10/11" into a date
+                spoiled+=1
+                continue
             apa=spellings.get(row["apa"].strip().lower(), row["apa"].strip())
-            editors="/".join(row.get(col) or "" for col in ("1st Editor", "Editor 2", "Editor 3", "Editor 4"))
+            lastNames=set().union(*(_ListedLastNames(row.get(col) or "") for col in ("1st editor", "editor 2", "editor 3", "editor 4")))
             title, vol, num=SplitTitle(row["title"])
-            self._listings.setdefault((title, num), []).append(ApaListing(row["title"].strip(), vol, LastNames(editors), apa, mailing))
-            dates.setdefault((apa, mailing), Counter())[_MailingMonth(row["Mailing date"])]+=1
+            keys=[(title, vol, num)]
+            # If the issue number is in columns of its own, the issue is listed under both its whole number and its volume and number
+            whole=NumberKey(re.sub(rf"^{re.escape(apa)}\s+", "", row.get("issue #", "").strip(), flags=re.IGNORECASE))       # ("FAPA 57")
+            vol, num=SerialKey(row.get("vol", "")), SerialKey(row.get("no", ""))
+            if whole != "" or num != "":
+                keys=[(TitleKey(row["title"]), v, n) for v, n in (("", whole), (vol, num)) if n != ""]
+            for title, vol, num in keys:
+                self._listings.setdefault((title, num), []).append(ApaListing(row["title"].strip(), vol, lastNames, apa, mailing))
+            dates.setdefault((apa, mailing), Counter())[_MailingMonth(row["mailing date"])]+=1
         # A mailing's date is the one most of its rows give, so that a stray row can't mislead us: ANZAPA's list has a single
         # row of mailing 46 (1976) dated 1992, and the rest of them blank
         for (apa, mailing), counts in dates.items():
             month=counts.most_common(1)[0][0]
             if month is not None and mailing.isdigit():
                 self._mailingMonths.setdefault(apa, {})[int(mailing)]=month
-        Log(f"ApaListings: read {len(rows)} rows from {path}")
+        for months in self._mailingMonths.values():
+            self._DropMisdatedMailings(months)
+        Log(f"ApaListings: read {len(rows)} rows from {path}"+(f"; ignored {spoiled} whose mailing number is an Excel date" if spoiled else ""))
+
+
+    # Mailings come in order, so one whose date doesn't fit between its neighbours' is misdated (Lichtman has FAPA 104 in 1953,
+    # between 103 and 105 in 1963).  Drop its date: _MonthOfMailing() will then estimate it.
+    @staticmethod
+    def _DropMisdatedMailings(months: dict[int, int]) -> None:
+        order=sorted(months)
+        misdated=[n for before, n, after in zip(order, order[1:], order[2:])
+                  if months[before] <= months[after] and not months[before]-2 <= months[n] <= months[after]+2]
+        for n in misdated:
+            del months[n]
 
 
     # When was this mailing, in months?  If the list doesn't date it, estimate from the nearest mailings before and after
@@ -192,6 +252,7 @@ class ApaListings:
 
         seriesKeys={TitleKey(name) for name in seriesNames}-{""}
         keys: set[tuple[str, str]]=set()
+        volKeys: set[tuple[str, str]]=set()     # Those which count only if the volume agrees, too
         for text in texts:
             title, textVol, textNum=SplitTitle(text)
             number=NumberKey(whole) or NumberKey(num) or textNum
@@ -200,21 +261,26 @@ class ApaListings:
             # An issue which goes by one of the series' names may be listed under another of them
             if title in seriesKeys and number != "":
                 keys|={(key, number) for key in seriesKeys}
+        # An issue with both a whole number and a volume and number may be listed under the latter
+        if NumberKey(whole) != "" and NumberKey(vol) != "" and NumberKey(num) not in ("", NumberKey(whole)):
+            volKeys={(title, NumberKey(num)) for title, number in keys}-keys
 
         lastNames=LastNames(editors)
         issueMonths=_IssueMonths(month, year)
         found: dict[str, dict[str, str]]={}         # APA -> mailing -> title as listed
-        for title, number in keys:
+        for title, number in keys|volKeys:
             for listing in self._listings.get((title, number), []):
                 if listing.LastNames.isdisjoint(lastNames):
                     continue
                 if listing.Vol != "" and NumberKey(vol) != "" and listing.Vol != NumberKey(vol):
                     continue
+                if (title, number) in volKeys and listing.Vol == "":
+                    continue
                 mailingMonth=self._MonthOfMailing(listing.Apa, listing.Mailing)
                 if issueMonths is None or mailingMonth is None:
                     if number == "":        # With neither a number nor a date, the title alone isn't enough to go on
                         continue
-                elif not issueMonths[0]-gMonthsBefore <= mailingMonth <= issueMonths[1]+gMonthsAfter:
+                elif not issueMonths[0]-gMonthsBefore <= mailingMonth <= issueMonths[1]+(gMonthsAfter if number != "" else gMonthsAfterUnnumbered):
                     continue
                 found.setdefault(listing.Apa, {})[listing.Mailing]=listing.Title
 

@@ -2463,6 +2463,32 @@ def MatchingApaListings() -> None:
     R.Check(Find("Blob 2", year="1961") == "", "two mailings of the same APA fit: no telling which, so neither")
     R.Check(Find("Loquamur", editors="Dave Hulan", month="September", year="1961") == "SFPA 1" and Find("Loquamur", editors="Dave Hulan") == "", "with no number, the date is needed")
     R.Check(Find("Early Bird 1") == "", "mailing 0 isn't a mailing")
+    R.Check(Find("Loquamur", editors="Dave Hulan", month="December", year="1960") == "", "...and it must be nearer than for a numbered issue, as next year's would fit as well")
+
+    # The layout of the list of FAPA made from Robert Lichtman's
+    fapa=os.path.join(TMP, "lichtman.csv")
+    with open(fapa, "w", encoding="utf-8-sig", newline="") as f:
+        out=csv.writer(f)
+        out.writerow(["Lichtman row", "apa", "Mailing", "Mailing date", "title", "Vol", "No", "Issue #", "1st Editor", "Editor 2"])
+        out.writerows([[1, "FAPA", "1", "Fall (August) 1937", "Bulletin", "I", "4", "", "Warner, Harry, Jr.", ""],
+                       [2, "FAPA", "103", "23132", "Horizons", "XXIV", "3", "94", "Warner, Harry, Jr.", ""],
+                       [3, "FAPA", "104", "19572", "Lark", "", "", "FAPA 60", "Danner, William M. (Bill)", ""],
+                       [4, "FAPA", "105", "23316", "Commentator", "", "", "47/48", "Searles, A. Langley", "de Camp, L. Sprague"],
+                       [5, "FAPA", "46306", "14671", "Spoiled", "", "", "1", "Danner, William M. (Bill)", ""],
+                       [6, "FAPA", "105", "23316", "Whimsy", "Oy", "Umpteen", "", "Danner, William M. (Bill)", ""]])
+    fapaListings=ApaListings([fapa], ["FAPA"])
+    def FindF(text, whole, vol, num, editors, month, year):
+        return fapaListings.FindMailings(text, [], whole, vol, num, editors, month, year)[0]
+    R.Check(fapaListings.Problems == [], "columns are found whatever their capitals", str(fapaListings.Problems))
+    R.Check(FindF("Bulletin", "", "1", "4", "Harry Warner, Jr.", "September", "1937") == "FAPA 1", "Vol and No in columns of their own, in Roman numerals; 'Fall (August) 1937'; last name first")
+    R.Check(FindF("Bulletin", "", "2", "4", "Harry Warner, Jr.", "September", "1937") == "", "...another volume: no")
+    R.Check(FindF("Bulletin", "", "1", "4", "Harry Warner, Jr.", "September", "1957") == "", "...another date: no")
+    R.Check(FindF("Horizons", "94", "", "", "Harry Warner, Jr.", "May", "1963") == "FAPA 103" and FindF("Horizons", "", "24", "3", "Harry Warner, Jr.", "May", "1963") == "FAPA 103",
+            "listed with both a whole number and a volume and number: found by either; date as Excel's number")
+    R.Check(FindF("Lark", "60", "", "", "Bill Danner", "August", "1963") == "FAPA 104", "'FAPA 60' is number 60; a mailing dated out of order goes by its neighbours' dates")
+    R.Check(FindF("Commentator", "47-48", "", "", "L. Sprague de Camp", "November", "1963") == "FAPA 105", "a double issue, however it's written")
+    R.Check(FindF("Spoiled", "1", "", "", "Bill Danner", "", "") == "", "a mailing number which Excel made a date is ignored")
+    R.Check(FindF("Whimsy", "", "", "", "Bill Danner", "November", "1963") == "FAPA 105", "a whimsical number counts as none")
     R.Check(Find("Between 7", year="1962") == "SFPA 5" and Find("Between 7", year="1992") == "", "an undated mailing's date is estimated from its neighbours', and one stray row doesn't mislead it")
 
     bad=ApaCsv("bad.csv", [])
