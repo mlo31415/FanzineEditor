@@ -2558,15 +2558,19 @@ def ProposedMailings() -> None:
 
         w=OpenPage("Apollo")
         four=Row(w, "Apollo 4")
-        w._dataGrid.MoveRows(w.Datasource.Rows.index(four), 1, 0)       # (Shared WxDataGrid can't yet erase in the last row)
-        w.MarkAsSaved()
-        w.RefreshWindow()
         icol=w.Datasource.ColHeaderIndex("mailing")
         w.wxGrid.ClearSelection()
         w.wxGrid.SelectBlock(w.Datasource.Rows.index(four), icol, w.Datasource.Rows.index(four), icol)
         w.OnPopupEraseSelection(None)
         w.ProposeMailings()
         R.Check(Shown(w, four) == ("", False) and not w.NeedsSaving(), "erasing a proposal rejects it, for as long as the page is open")
+        irow, icol=w.Datasource.NumRows-1, w.Datasource.NumCols-1
+        w.Datasource.Rows[irow][icol]="Something"
+        w._dataGrid.RefreshWxGridFromDatasource()
+        w.wxGrid.ClearSelection()
+        w.wxGrid.SelectBlock(irow, icol, irow, icol)
+        w.OnPopupEraseSelection(None)
+        R.Check(w.Datasource.Rows[irow][icol] == "" and w.wxGrid.GetCellValue(irow, icol) == "", "Erase Selection works in the page's last row and column (shared WxDataGrid)")
 
         # A new issue, by drag-and-drop and by Add New Issues
         pdf=Pdf("Apollo 40 Hensley 1946-06.pdf")
