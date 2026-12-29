@@ -112,11 +112,13 @@ class ApaListings:
             try:
                 self._Read(path, spellings)
             except FileNotFoundError:
-                self._AddProblem(path, "There is no such file.")
-            except UnicodeDecodeError:
-                self._AddProblem(path, "It isn't a CSV file in UTF-8. (In Excel, save it as 'CSV UTF-8 (Comma delimited)'.)")
+                self._AddProblem(path, "Can't find the file." if os.path.isdir(os.path.dirname(os.path.abspath(path))) else "Can't find the folder.")
+            except PermissionError:
+                self._AddProblem(path, "Can't open the file: Windows won't allow it. (Is it open in Excel?)")
             except OSError as e:
-                self._AddProblem(path, f"It can't be opened: {e.strerror}.")
+                self._AddProblem(path, f"Can't open the file: {e.strerror}.")
+            except (UnicodeDecodeError, csv.Error):
+                self._AddProblem(path, "Can't read the file: it isn't a CSV file in UTF-8. (In Excel, save it as 'CSV UTF-8 (Comma delimited)'.)")
 
 
     def _AddProblem(self, path: str, problem: str) -> None:
@@ -129,11 +131,14 @@ class ApaListings:
             reader=csv.DictReader(f, restval="")
             columns=list(reader.fieldnames or [])
             rows=list(reader)
+        if not columns:
+            self._AddProblem(path, "The file is empty.")
+            return
         missing=[col for col in gRequiredColumns if col not in columns]
         if missing:
             def Quoted(cols: list[str]) -> str:
-                return ", ".join(f'"{col}"' for col in cols) or "(none)"
-            self._AddProblem(path, f"Columns not found: {Quoted(missing)}\n"
+                return ", ".join(f'"{col}"' for col in cols)
+            self._AddProblem(path, "".join(f'Can\'t find a column named "{col}".\n' for col in missing)+
                                    f"Columns needed: {Quoted(gRequiredColumns)}\n"
                                    f"Columns in the file's first line: {Quoted([col for col in columns if col.strip() != ''])}")
             return

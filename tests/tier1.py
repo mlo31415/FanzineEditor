@@ -2468,13 +2468,18 @@ def MatchingApaListings() -> None:
     bad=ApaCsv("bad.csv", [])
     open(bad, "w").write("title,apa\nBlob 1,SFPA\n")
     listings=ApaListings(["no such file.csv", bad, path], ["SFPA"])
-    R.Check(len(listings.Problems) == 2 and "no such file.csv" in listings.Problems[0] and "There is no such file" in listings.Problems[0] and listings.FindMailings("Blob 1", [], "", "", "", "Ken Gentry", "", "1961")[0] != "",
+    R.Check(len(listings.Problems) == 2 and "no such file.csv" in listings.Problems[0] and "Can't find the file." in listings.Problems[0] and listings.FindMailings("Blob 1", [], "", "", "", "Ken Gentry", "", "1961")[0] != "",
             "a missing or unsuitable file is reported, and the others still used", str(listings.Problems))
-    R.Check(listings.Problems[1].splitlines() == ["File: bad.csv", f"Location: {os.path.abspath(TMP)}", 'Columns not found: "1st Editor", "mailing", "Mailing date"',
+    R.Check(listings.Problems[1].splitlines() == ["File: bad.csv", f"Location: {os.path.abspath(TMP)}", 'Can\'t find a column named "1st Editor".',
+                                                  'Can\'t find a column named "mailing".', 'Can\'t find a column named "Mailing date".',
                                                   'Columns needed: "title", "1st Editor", "apa", "mailing", "Mailing date"', 'Columns in the file\'s first line: "title", "apa"'],
             "for missing columns: the file, where it is, which weren't found, which are needed, and which it has (mlo, 2026-12-29)", listings.Problems[1])
     open(bad, "wb").write("title,1st Editor,apa,mailing,Mailing date\nCaf\u00e9 1,X,SFPA,1,Sep-61\n".encode("cp1252"))
     R.Check("UTF-8" in ApaListings([bad], ["SFPA"]).Problems[0], "a file which isn't UTF-8 is reported, saying how to save it")
+    open(bad, "w").close()
+    R.Check([p.splitlines()[-1] for p in ApaListings([bad, "no such folder/x.csv", TMP], ["SFPA"]).Problems]
+            == ["The file is empty.", "Can't find the folder.", "Can't open the file: Windows won't allow it. (Is it open in Excel?)"],
+            "an empty file, a missing folder and a file that can't be opened are each reported as that")
 
 
 def ProposedMailings() -> None:
@@ -2592,18 +2597,47 @@ def ProposedMailings() -> None:
 
         UseListings(["no such file.csv"])
         Dialogs.Clear()
+        Dialogs.Answer=wx.ID_NO         # Continue without
         w=OpenPage("Apollo")
         w.Destroy()
         w=OpenPage("Apollo")
-        R.Check(len(Dialogs.Messages) == 1 and "no such file.csv" in Dialogs.Messages[0], "a missing list is reported, once", str(Dialogs.Messages))
+        R.Check(len(Dialogs.Questions) == 1 and "no such file.csv" in Dialogs.Questions[0], "a missing list is reported, once, if the user continues without it", str(Dialogs.Questions))
+        w.Destroy()
+
+        # Retry: first with nothing corrected, then with the settings file corrected but not the file it names, then with that too
+        settingsFile=os.path.join(TMP, "retry settings.txt")
+        late=os.path.join(TMP, "late.csv")
+        def Correct(path: str) -> None:
+            open(settingsFile, "w").write('ID=other\n{"APA listings": ["'+path.replace("\\", "/")+'"]}\n')
+        Correct("no such file.csv")
+        steps=[lambda: None, lambda: Correct(late), lambda: ApaCsv("late.csv", [("APOLLO 5", "Joe Hensley", "FAPA", "29", "")])]
+        def Retry(self) -> int:
+            if not steps:
+                return wx.ID_NO
+            steps.pop(0)()
+            return wx.ID_YES
+        realShowModal, realPath, realID=wx.MessageDialog.ShowModal, Settings().Dictpath, Settings().Get("ID")
+        try:
+            wx.MessageDialog.ShowModal=Retry
+            Settings().Dictpath=settingsFile
+            UseListings(["no such file.csv"])
+            Dialogs.Clear()
+            w=OpenPage("Apollo")
+        finally:
+            wx.MessageDialog.ShowModal=realShowModal
+            Settings().Dictpath=realPath
+        R.Check(len(Dialogs.Questions) == 3 and "late.csv" in Dialogs.Questions[2] and Shown(w, Row(w, "Apollo 5")) == ("FAPA 29", True),
+                "Retry reads the settings file's list and the files again, until they're right", str(Dialogs.Questions))
+        R.Check(Settings().Get("ID") == realID, "...and leaves the other settings alone")
         w.Destroy()
         FIP._apaListings, FIP._apaListingsRead=None, False
         harness.RemoveKey(Settings().Dict, "APA listings")
         Dialogs.Clear()
         w=OpenPage("Innuendo")
-        R.Check(Dialogs.Messages == [] and FIP._apaListings is None, "with no lists in the settings file nothing happens")
+        R.Check(Dialogs.Messages == [] and Dialogs.Questions == [] and FIP._apaListings is None, "with no lists in the settings file nothing happens")
         w.Destroy()
     finally:
+        Dialogs.Answer=wx.ID_YES
         FIP._apaListings, FIP._apaListingsRead=None, False
         harness.RemoveKey(Settings().Dict, "APA listings")
 

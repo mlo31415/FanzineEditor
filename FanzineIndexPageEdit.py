@@ -4737,18 +4737,30 @@ _apaListingsRead: bool=False
 
 def KnownApaListings(parent: wx.Window|None=None) -> ApaListings|None:
     global _apaListings, _apaListingsRead
-    if not _apaListingsRead:
-        _apaListingsRead=True
-        paths=Settings().Get("APA listings", [])
-        if len(paths) > 0:
-            _apaListings=ApaListings(paths, Settings().Get("apas"))
-            if _apaListings.Problems:
-                problems="\n\n".join(_apaListings.Problems)
-                LogError(f"KnownApaListings(): could not use these APA listings:\n{problems}")
-                wx.MessageBox(f"FE could not use these APA listings, so it won't propose any mailings from them:\n\n{problems}\n\n"
-                              f"To fix it, correct the file, or the 'APA listings' line in '{os.path.abspath('FanzinesEditor settings.txt')}', "
-                              f"and restart FE. (This warning is shown once per session.)",
-                              "Problem with APA listings", wx.OK|wx.ICON_WARNING, parent=parent)
+    if _apaListingsRead:
+        return _apaListings
+    _apaListingsRead=True
+    paths=Settings().Get("APA listings", [])
+    while len(paths) > 0:
+        _apaListings=ApaListings(paths, Settings().Get("apas"))
+        if not _apaListings.Problems:
+            break
+        problems="\n\n".join(_apaListings.Problems)
+        LogError(f"KnownApaListings(): could not use these APA listings:\n{problems}")
+        settingsFile=Settings().Dictpath
+        with wx.MessageDialog(parent, f"FE could not use these APA listings:\n\n{problems}\n\n"
+                                      f"To fix it, correct the file, or the 'APA listings' line in '{settingsFile}', and press Retry. "
+                                      f"Or continue without: FE then proposes no mailings from these files until it's restarted.",
+                              "Problem with APA listings", wx.YES_NO|wx.ICON_WARNING) as dlg:
+            dlg.SetYesNoLabels("Retry", "Continue without")
+            if dlg.ShowModal() != wx.ID_YES:
+                break
+        # The settings file may have been corrected, so read its list of files again. (Only that: the other settings stay as they are.)
+        try:
+            Settings("Settings re-read").Load(settingsFile)
+            paths=Settings("Settings re-read").Get("APA listings", [])
+        except ValueError as e:
+            LogError(f"KnownApaListings(): could not understand '{settingsFile}', so the same files are tried again: {e}")
     return _apaListings
 
 
