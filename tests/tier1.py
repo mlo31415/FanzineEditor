@@ -8,6 +8,7 @@ Classic list written by FE itself. Results: tests/results/tier1.txt. Exit code 0
 """
 from __future__ import annotations
 
+import csv
 import os
 import re
 import sys
@@ -23,6 +24,7 @@ import wx
 import wx.grid
 import fakeftp
 import FanzineIndexPageEdit as FIP
+from ApaListings import ApaListings, LastNames, SplitTitle
 import FanzinesEditor as FE
 from ClassicFanzinesLine import ClassicFanzinesLine, ClassicFanzinesDate
 from DeltaTracker import DeltaTracker
@@ -1865,7 +1867,7 @@ def DisplayPdfAndShowFip() -> None:
     R.Check(items == ["Copy", "Paste", "Insert a Text Line", "Insert a Link line", "Insert a Row", "Insert Column to Right", "Insert Column to Left",
                       "Delete Column", "Clear All Links", "Erase Selection", "Delete Row(s)", "Rename Column", "---",
                       "Sort on Selected Column", "Extract Scanner", "Tidy Up Columns", "Extract Editor", "Parse Date into separate columns",
-                      "Propagate Editor", "---", "Merge Adjacent Rows", "Replace w/new PDF", "Replace URL", "Rename PDF on Server",
+                      "Propagate Editor", "Accept Proposed Mailing Info", "---", "Merge Adjacent Rows", "Replace w/new PDF", "Replace URL", "Rename PDF on Server",
                       "Regenerate PDF Header", "Bring Page Up to Date", "Move to Different Fanzine", "Allow Editing", "---",
                       "Display PDF", "Show FIP in Browser"], "the whole popup menu, in order", str(items))
 
@@ -2421,12 +2423,184 @@ def RedundantPdfColumn() -> None:
     w.Destroy()
 
 
+# Write an APA listing CSV as the real ones are, and return its path. Each row is (title, 1st editor, apa, mailing, date).
+def ApaCsv(name: str, rows: list[tuple]) -> str:
+    path=os.path.join(TMP, name)
+    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+        out=csv.writer(f)
+        out.writerow(["Source Row", "title", "1st Editor", "Editor 2", "apa", "mailing", "Mailing date", "pages", "comment"])
+        for i, (title, editor, apa, mailing, date) in enumerate(rows):
+            out.writerow([i+1, title, editor, "", apa, mailing, date, "4", ""])
+    return path
+
+
+def MatchingApaListings() -> None:
+    R.Section("Finding an issue in the APA listings (Edie, 2026-12-29)")
+    for title, want in (("BONZER 1", ("bonzer", "", "1")), ("Blob #1", ("blob", "", "1")), ("Spartacus no 53", ("spartacus", "", "53")),
+                        ("BEAGLE'S WORLD REVISITED No 24", ("beagles world revisited", "", "24")), ("DOXA V4 No 1", ("doxa", "4", "1")),
+                        ("The Sphere, vol. 1 #1", ("sphere", "1", "1")), ("SOCIETY OF EDITORS NEWSLETTER V8 n7", ("society of editors newsletter", "8", "7")),
+                        ("Panic V2n2", ("panic", "2", "2")), ("Moon 7", ("moon", "", "7")),
+                        ("Loquamur", ("loquamur", "", "")), ("New Millennial Harbinger, The", ("new millennial harbinger", "", "")), ("1984", ("1984", "", ""))):
+        R.Check(SplitTitle(title) == want, f"{title!r} -> {want}", str(SplitTitle(title)))
+    R.Check(LastNames("Nicki Lynch / Guy H. Lillian III") == {"lynch", "lillian"} and LastNames("Joe Celko*") == {"celko"}
+            and LastNames("Harry Warner, Jr.") == {"warner"} and LastNames("Various Editors\nuncredited") == set(), "editors' last names")
+
+    path=ApaCsv("match.csv", [("Blob #1", "Ken Gentry", "sfpa", "1", "Sep-61"), ("Blob #2", "Ken Gentry", "SFPA", "2", "Dec-61"), ("Blob #2", "Ken Gentry", "SFPA", "3", "Mar-62"),
+                              ("Loquamur", "Dave Hulan", "SFPA", "1", "Sep-61"), ("Early Bird #1", "Ken Gentry", "SFPA", "0", ""),
+                              ("Between 7", "Ken Gentry", "SFPA", "5", ""), ("Stray 1", "Ken Gentry", "SFPA", "5", ""), ("Stray 2", "Ken Gentry", "SFPA", "5", "Sep-92"),
+                              ("Later 1", "Ken Gentry", "SFPA", "9", "Sep-63"), ("Blob 1", "Ken Gentry", "FAPA", "97", "11/15/61")])
+    listings=ApaListings([path], ["FAPA", "SFPA"])
+    def Find(text, names=("Blob",), whole="", editors="Ken Gentry", month="", year=""):
+        return listings.FindMailings(text, list(names), whole, "", "", editors, month, year)[0]
+    R.Check(Find("Blob 1", month="August", year="1961") == "SFPA 1 & FAPA 97", "title, number, editor and date agree: found, in both the APAs it was in, named as the settings do",
+            Find("Blob 1", month="August", year="1961"))
+    R.Check(Find("Blob 1 August 1961", month="August", year="1961") == "SFPA 1 & FAPA 97", "...with the date in the Display Text too")
+    R.Check(Find("Blob", whole="1", year="1961") == "SFPA 1 & FAPA 97", "...or the number only in its own column")
+    R.Check(Find("Blobbo 1", names=("Blob", "Blobbo"), year="1961") == "SFPA 1 & FAPA 97", "...or under another of the series' names")
+    R.Check(Find("Annual Supplement", whole="1", year="1961") == "", "but an issue with a title of its own isn't taken for the series' issue of that number")
+    R.Check(Find("Blob 1", editors="Somebody Else", year="1961") == "", "another editor: no")
+    R.Check(Find("Blob 1", month="May", year="1975") == "", "a date years away: no")
+    R.Check(Find("Blob 2", year="1961") == "", "two mailings of the same APA fit: no telling which, so neither")
+    R.Check(Find("Loquamur", editors="Dave Hulan", month="September", year="1961") == "SFPA 1" and Find("Loquamur", editors="Dave Hulan") == "", "with no number, the date is needed")
+    R.Check(Find("Early Bird 1") == "", "mailing 0 isn't a mailing")
+    R.Check(Find("Between 7", year="1962") == "SFPA 5" and Find("Between 7", year="1992") == "", "an undated mailing's date is estimated from its neighbours', and one stray row doesn't mislead it")
+
+    bad=ApaCsv("bad.csv", [])
+    open(bad, "w").write("title,apa\nBlob 1,SFPA\n")
+    listings=ApaListings(["no such file.csv", bad, path], ["SFPA"])
+    R.Check(len(listings.Problems) == 2 and "'mailing' column" in listings.Problems[1] and listings.FindMailings("Blob 1", [], "", "", "", "Ken Gentry", "", "1961")[0] != "",
+            "a missing or unsuitable file is reported, and the others still used", str(listings.Problems))
+
+
+def ProposedMailings() -> None:
+    R.Section("Proposed mailings: shown in yellow, and part of the page only once accepted (Edie, 2026-12-29)")
+    def Headers(w) -> list[str]:
+        return [CanonHeader(h) for h in w.Datasource.ColHeaders]
+    def Row(w, text: str):
+        return next(r for r in w.Datasource.Rows if r[1] == text)
+    def Shown(w, row) -> tuple[str, bool]:        # What the grid shows in the row's Mailing cell, and whether it's yellow
+        irow, icol=w.Datasource.Rows.index(row), w.Datasource.ColHeaderIndex("mailing")
+        return w.wxGrid.GetCellValue(irow, icol), w.wxGrid.GetCellBackgroundColour(irow, icol) == FIP.gColorProposed
+    def InCell(w, row) -> str:
+        return row[w.Datasource.ColHeaderIndex("mailing")]
+    def Edit(w, row, icol: int, val: str) -> None:
+        irow=w.Datasource.Rows.index(row)
+        w.wxGrid.SetCellValue(irow, icol, val)
+        w.OnGridCellChanged(wx.grid.GridEvent(w.wxGrid.GetId(), wx.grid.wxEVT_GRID_CELL_CHANGED, w.wxGrid, irow, icol))
+    def RightClick(w, irow: int, icol: int) -> bool:      # Is Accept offered?
+        w._dataGrid.clickedRow, w._dataGrid.clickedColumn=irow, icol
+        for mi in w.m_GridPopup.GetMenuItems():
+            mi.Enable(False)
+        w.RMBHandler(None, icol >= 0)
+        return w.m_menuItemPopupAcceptMailings.IsEnabled()
+    def Page() -> str:
+        return S.Get(f"/{T}/Apollo/index.html").decode("utf-8")
+    def UseListings(paths: list[str]) -> None:
+        FIP._apaListings, FIP._apaListingsRead=None, False
+        harness.RemoveKey(Settings().Dict, "APA listings")
+        Settings().Dict["APA listings"]=paths
+
+    try:
+        S=FreshServer()
+        UseListings([ApaCsv("apollo.csv", [("APOLLO 2", "Joe Hensley", "FAPA", "26", "Dec-43"), ("APOLLO 3", "Joe Hensley", "FAPA", "27", "Mar-44"),
+                                           ("APOLLO 4", "Joe Hensley", "FAPA", "28", ""), ("APOLLO 40", "Joe Hensley", "FAPA", "36", "Sep-46")])])
+        w=OpenPage("Apollo")
+        w.PopupMenu=lambda *a, **k: True      # (No real menu)
+        h=Headers(w)
+        two, three, four, five=(Row(w, f"Apollo {i}") for i in (2, 3, 4, 5))
+        R.Check("Mailing" in h and h.index("Mailing") == h.index("Notes")-1, "opening a page adds a Mailing column just left of Notes", str(h))
+        R.Check([Shown(w, r) for r in (two, three, four, five)] == [("FAPA 26", True), ("FAPA 27", True), ("FAPA 28", True), ("", False)], "what's found is shown in yellow",
+                str([Shown(w, r) for r in (two, three, four, five)]))
+        R.Check(all(InCell(w, r) == "" for r in w.Datasource.Rows) and not w.NeedsSaving(), "but isn't in the page's data, and the page isn't changed")
+        irow, icol=w.Datasource.Rows.index(two), w.Datasource.ColHeaderIndex("mailing")
+        R.Check("'APOLLO 2' in FAPA 26" in w.WhyIsCellColored(irow, icol), "the tooltip says where it came from", w.WhyIsCellColored(irow, icol))
+
+        w._dataGrid.MoveRows(irow, 1, irow+1)
+        w._dataGrid.RefreshWxGridFromDatasource(StartRow=irow, EndRow=irow+1)
+        R.Check(Shown(w, two) == ("FAPA 26", True) and Shown(w, three) == ("FAPA 27", True), "it goes with its row when that's moved")
+        w._dataGrid.MoveRows(irow+1, 1, irow)
+        w._dataGrid.clickedColumn=icol
+        w.OnPopupSortOnSelectedColumn(None)
+        R.Check([r[1] for r in w.Datasource.Rows][-3:] == ["Apollo 2", "Apollo 3", "Apollo 4"], "sorting on the column counts the proposals", str([r[1] for r in w.Datasource.Rows]))
+        w.OnPopupTidyUpColumns(None)
+        R.Check(Shown(w, two) == ("FAPA 26", True), "Tidy Up Columns keeps the column")
+
+        Upload(w)
+        R.Check("Mailing" not in Page() and "FAPA" not in Page() and "Apollo 2" in Page(), "uploaded with nothing accepted: no proposal, and no Mailing column, is published")
+        R.Check(Shown(w, two) == ("FAPA 26", True) and not w.NeedsSaving() and all(len(r.Cells) == len(Headers(w)) for r in w.Datasource.Rows), "and they're still shown in FE")
+
+        icol=w.Datasource.ColHeaderIndex("mailing")     # (Tidy Up Columns removed some others)
+        w.wxGrid.ClearSelection()
+        R.Check(RightClick(w, w.Datasource.Rows.index(two), icol) and not RightClick(w, w.Datasource.Rows.index(five), icol) and not RightClick(w, w.Datasource.Rows.index(two), 1),
+                "Accept Proposed Mailing Info is offered on a yellow cell only")
+        w.wxGrid.SelectBlock(w.Datasource.Rows.index(two), icol, w.Datasource.Rows.index(three), icol)
+        R.Check(RightClick(w, w.Datasource.Rows.index(two), icol), "...or on a selection with yellow cells in it")
+        w.OnPopupAcceptMailings(None)
+        R.Check((InCell(w, two), InCell(w, three), InCell(w, four)) == ("FAPA 26", "FAPA 27", "") and Shown(w, two) == ("FAPA 26", False) and Shown(w, four) == ("FAPA 28", True) and w.NeedsSaving(),
+                "accepting puts the selected ones, and only those, into the page")
+        w.wxGrid.ClearSelection()
+        w.wxGrid.SelectRow(w.Datasource.Rows.index(four))
+        R.Check(RightClick(w, w.Datasource.Rows.index(four), -1), "it's offered for whole rows, right-clicked on the row number")
+        Upload(w)
+        R.Check(">FAPA 26</a>" in Page() and ">FAPA 27</a>" in Page() and "FAPA 28" not in Page(), "uploaded: the accepted ones are published, and the other isn't")
+        w.Destroy()
+
+        w=OpenPage("Apollo")
+        two, three, four=(Row(w, f"Apollo {i}") for i in (2, 3, 4))
+        icol=w.Datasource.ColHeaderIndex("mailing")
+        R.Check(Shown(w, two) == ("FAPA 26", False) and Shown(w, four) == ("FAPA 28", True), "opened again: only the empty cell has a proposal")
+        Edit(w, two, icol, "OMPA 99")
+        w.ProposeMailings()
+        R.Check(InCell(w, two) == "OMPA 99" and two.ProposedMailing == "", "a cell with something in it is never touched")
+        Edit(w, four, icol, "FAPA 28A")
+        R.Check(InCell(w, four) == "FAPA 28A" and Shown(w, four) == ("FAPA 28A", False), "typing over a proposal replaces it")
+        w.Destroy()
+
+        w=OpenPage("Apollo")
+        four=Row(w, "Apollo 4")
+        w._dataGrid.MoveRows(w.Datasource.Rows.index(four), 1, 0)       # (Shared WxDataGrid can't yet erase in the last row)
+        w.MarkAsSaved()
+        w.RefreshWindow()
+        icol=w.Datasource.ColHeaderIndex("mailing")
+        w.wxGrid.ClearSelection()
+        w.wxGrid.SelectBlock(w.Datasource.Rows.index(four), icol, w.Datasource.Rows.index(four), icol)
+        w.OnPopupEraseSelection(None)
+        w.ProposeMailings()
+        R.Check(Shown(w, four) == ("", False) and not w.NeedsSaving(), "erasing a proposal rejects it, for as long as the page is open")
+
+        # A new issue, by drag-and-drop and by Add New Issues
+        pdf=Pdf("Apollo 40 Hensley 1946-06.pdf")
+        w._OnFilesDropped(0, 100000, [pdf])
+        new=w.Datasource.Rows[-1]
+        R.Check(new[0] == "Apollo 40 Hensley 1946-06.pdf" and Shown(w, new) == ("FAPA 36", True), "a new issue gets a proposal", f"{new.Cells} {Shown(w, new)}")
+        Edit(w, new, w.Datasource.ColHeaderIndex("whole"), "41")
+        R.Check(Shown(w, new) == ("", False), "which goes away if its number is changed to one that isn't listed", str(Shown(w, new)))
+        w.Destroy()
+
+        UseListings(["no such file.csv"])
+        Dialogs.Clear()
+        w=OpenPage("Apollo")
+        w.Destroy()
+        w=OpenPage("Apollo")
+        R.Check(len(Dialogs.Messages) == 1 and "no such file.csv" in Dialogs.Messages[0], "a missing list is reported, once", str(Dialogs.Messages))
+        w.Destroy()
+        FIP._apaListings, FIP._apaListingsRead=None, False
+        harness.RemoveKey(Settings().Dict, "APA listings")
+        Dialogs.Clear()
+        w=OpenPage("Innuendo")
+        R.Check(Dialogs.Messages == [] and FIP._apaListings is None, "with no lists in the settings file nothing happens")
+        w.Destroy()
+    finally:
+        FIP._apaListings, FIP._apaListingsRead=None, False
+        harness.RemoveKey(Settings().Dict, "APA listings")
+
+
 def CanonHeader(h: str) -> str:
     from HelpersPackage import CanonicizeColumnHeaders
     return CanonicizeColumnHeaders(h)
 
 
-for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, BringEverythingUpToDate, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement, DisplayPdfAndShowFip, MainWindowMenu, FilenameDecoding, AddNewIssuesPaths, FilenamePageHints, NewRowHighlight, EmptyMailingColumn, RedundantPdfColumn):
+for group in (PureFunctions, PdfWork, Deltas, Uploads, NamelessFiles, Regenerate, HeaderVersions, BringEverythingUpToDate, Moves, PageWindow, MainWindow, Safeguards, TidyUps, TidyUps2, Collections, NewComputer, FtpFailures, ReplaceURL, ListRedrawFailure, SearchAndWatchdog, HeaderLayout, Tags, SelectionKeptOnce, ReconnectLostPage, WindowPlacement, DisplayPdfAndShowFip, MainWindowMenu, FilenameDecoding, AddNewIssuesPaths, FilenamePageHints, NewRowHighlight, EmptyMailingColumn, RedundantPdfColumn, MatchingApaListings, ProposedMailings):
     try:
         group()
     except Exception:

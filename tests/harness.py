@@ -133,6 +133,7 @@ def Setup(tier: int) -> None:
     _SetSetting(Settings, "Test Root directory", TEST_ROOT)
     _SetSetting(Settings, "Root directory", REAL_ROOT)
     _SetSetting(Settings, "Local Directory Root Path", "")
+    RemoveKey(Settings().Dict, "APA listings")      # (The tests of proposed mailings make their own)
 
     # The server-to-local table: a temporary copy
     real=Settings().Get("Server To Local Table Name")

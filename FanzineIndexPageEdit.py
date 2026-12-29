@@ -28,6 +28,7 @@ from FanzineIndexPageTableRow import FanzineIndexPageTableRow
 from FanzineIndexPageOrdering import AnalyzeOrdering as AnalyzeFIPOrdering, ParseMessyNumber
 from MasterTags import MasterTags, SplitTags
 from FilenameParser import ParseFilename, KnownNames, ApaSpellings, ApaAlternation
+from ApaListings import ApaListings
 from EditTagsDialog import EditTagsDialog
 
 from FTP import FTP
@@ -84,6 +85,9 @@ gColorMisordered=wx.Colour(255, 255, 200)   # Light yellow
 
 # Background color for a Display Text that may be a mis-spelled fanzine name (see _AnalyzeSpelling)
 gColorMisspelling=wx.Colour(230, 220, 245)   # Light purple
+
+# Background color for a Mailing which FE proposes from the APA listings, and the user has yet to accept
+gColorProposed=wx.Colour(255, 235, 80)   # Strong yellow, to be distinct from gColorMisordered
 
 
 # Optimal string alignment distance (Damerau-Levenshtein where an adjacent transposition costs one edit).
@@ -521,6 +525,7 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
             self.tLocalDirectory.SetToolTip(f"The name of this fanzine's folder in {Settings().Get('Local Directory Root Path', default='')}. "
                                             f"Uploaded PDFs are moved into it, and the folder is created if it's not there yet.")
 
+        self.ProposeMailings()      # (Before MarkAsSaved(), so that adding a Mailing column to show them in isn't a change to the page)
         self.MarkAsSaved()
         self.RefreshWindow()        # This does the (single) full grid load: analyses + RefreshWxGridFromDatasource
         self.Raise()        # Bring the window to the top
@@ -701,6 +706,7 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
             self.Datasource.Rows[irow][0]=os.path.basename(files[i])
             self.deltaTracker.Add(file, row=self.Datasource.Rows[irow])
         self.FillInFromFilenames(self.Datasource.Rows[oldNrows:])
+        self.ProposeMailings()
 
         # Add a PDF column (if needed) and fill in the PDF column and page counts
         self.FillInPDFColumn()
@@ -753,6 +759,7 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
                 newrow[0]=os.path.basename(path)
                 self.deltaTracker.Add(path, row=newrow)
             self.FillInFromFilenames(self.Datasource.Rows[insertAt:insertAt+len(accepted)])
+            self.ProposeMailings()
 
             # Add a PDF column (if needed) and fill in the PDF column and page counts
             self.FillInPDFColumn()
@@ -979,6 +986,50 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
 
 
     #--------------------------
+    # Look up the issues whose Mailing cell is empty in the APA listings, and propose what's found there: it's shown in the cell,
+    # in yellow, but isn't part of the page until the user accepts it (OnPopupAcceptMailings). If there's something to
+    # propose and the page has no Mailing column, one is added just left of Notes.
+    # By default all the rows are looked up. The caller must refresh the grid.
+    def ProposeMailings(self, rows: list[FanzineIndexPageTableRow]|None=None) -> None:
+        listings=KnownApaListings(self)
+        if listings is None:
+            return
+        ds=self.Datasource
+        if rows is None:
+            rows=ds.Rows
+        iMailing=ds.ColHeaderIndex("mailing")
+        # (A Collection's issues don't go by its name)
+        seriesNames=[] if IsCollection(ds.FanzineType) else [ds.Name.MainName]+list(ds.Name.Othernames or [])
+        for row in rows:
+            row.ProposedMailing, row.ProposedMailingWhy="", ""
+            if not row.IsNormalRow or row.MailingRejected or (iMailing != -1 and row[iMailing].strip() != ""):
+                continue
+            row.ProposedMailing, row.ProposedMailingWhy=listings.FindMailings(row[1], seriesNames,
+                ColSelect(row, ds.ColDefs, "whole"), ColSelect(row, ds.ColDefs, "vol"), ColSelect(row, ds.ColDefs, "num"),
+                Editors(row, ds.ColDefs, ds.Editors), ColSelect(row, ds.ColDefs, "month"), ColSelect(row, ds.ColDefs, "year"))
+        if iMailing == -1 and any(row.ProposedMailing != "" for row in rows):
+            iNotes=ds.ColHeaderIndex("notes")
+            ds.InsertColumn2(iNotes if iNotes != -1 else ds.NumCols, gStdColHeaders["Mailing"])
+
+
+    # Is there a proposed mailing showing in this row's Mailing cell?
+    def HasProposedMailing(self, row: FanzineIndexPageTableRow) -> bool:
+        iMailing=self.Datasource.ColHeaderIndex("mailing")
+        return row.ProposedMailing != "" and iMailing != -1 and row[iMailing].strip() == ""
+
+
+    # The rows whose proposed mailing is selected (or, with nothing selected, was right-clicked)
+    def SelectedProposedMailings(self) -> list[FanzineIndexPageTableRow]:
+        iMailing=self.Datasource.ColHeaderIndex("mailing")
+        if self._dataGrid.HasSelection():
+            return [row for i, row in enumerate(self.Datasource.Rows) if self.HasProposedMailing(row) and self.wxGrid.IsInSelection(i, iMailing)]
+        irow=self._dataGrid.clickedRow
+        if self._dataGrid.clickedColumn == iMailing and 0 <= irow < self.Datasource.NumRows and self.HasProposedMailing(self.Datasource.Rows[irow]):
+            return [self.Datasource.Rows[irow]]
+        return []
+
+
+    #--------------------------
     # Do the page's issues (other than the rows in exclude, by id) write their date into their Display Text, and how?
     # "" if not (most don't have a year in it); "Y" for a year alone; "MY" for "March 2009"; "MDY" for "March 15, 2009".
     def _DateInDisplayTextStyle(self, iDisplay: int, exclude: set[int]) -> str:
@@ -1100,6 +1151,8 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
                 if icol == 0 or icol == 1:      # We never mess with the 1st two columns
                     continue
                 if self.Datasource.ColHeaders[icol] in ["Year", "Pages", "Notes"]:
+                    continue
+                if self.Datasource.ColHeaders[icol] == "Mailing" and any(self.HasProposedMailing(row) for row in self.Datasource.Rows):
                     continue
                 # Nope. Check if it's am empty column
                 numFilled=len([1 for x in self.Datasource.Rows if len(x[icol].strip()) > 0])
@@ -1242,9 +1295,10 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
         cfl.Country=self.tLocaleText.GetValue()
 
         # A Mailing column with nothing in it isn't uploaded: delete it. (Done after the Updated decision above, since
-        # removing an empty column alone isn't a change worth flagging on the Classic list.)
+        # removing an empty column alone isn't a change worth flagging on the Classic list.) One showing proposed mailings
+        # stays in the grid: PutFanzineIndexPage() leaves it out of the page.
         iMailing=self.Datasource.ColHeaderIndex("mailing")
-        if iMailing != -1 and all(row[iMailing].strip() == "" for row in self.Datasource.Rows):
+        if iMailing != -1 and all(row[iMailing].strip() == "" and row.ProposedMailing == "" for row in self.Datasource.Rows):
             Log("OnUpload: deleting the empty Mailing column")
             self.Datasource.DeleteColumn(iMailing)
             self._dataGrid.RefreshWxGridFromDatasource()
@@ -2132,6 +2186,12 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
             if self._dataGrid.Grid.GetCellBackgroundColour(irow, icol) != Color.Pink:
                 self._dataGrid.SetCellBackgroundColor(irow, icol, gColorMisspelling)
 
+        # A proposed mailing is shown in its cell, though it isn't in the datasource. (The grid calls this each time it has
+        # reloaded a cell.)
+        if row.ProposedMailing != "" and icol == self.Datasource.ColHeaderIndex("mailing") and self.HasProposedMailing(row):
+            self.wxGrid.SetCellValue(irow, icol, row.ProposedMailing)
+            self._dataGrid.SetCellBackgroundColor(irow, icol, gColorProposed)
+
 
     #------------------
     # As the mouse moves over the grid, show a tooltip on any colored (problem) cell explaining the problem.
@@ -2151,7 +2211,7 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
         self._tooltipCell=(row, col)
 
         bg=grid.GetCellBackgroundColour(row, col)
-        if bg == Color.Pink or bg == gColorMisordered or bg == gColorMisspelling:
+        if bg == Color.Pink or bg == gColorMisordered or bg == gColorMisspelling or bg == gColorProposed:
             gw.SetToolTip(self.WhyIsCellColored(row, col) or "This cell has a problem that should be corrected.")
         else:
             gw.UnsetToolTip()
@@ -2179,6 +2239,11 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
         # A light-purple Display Text cell is a suspected mis-spelled fanzine name.
         if bg == gColorMisspelling:
             return "Possible mis-spelling"
+
+        # A strong yellow Mailing cell is a proposal
+        if bg == gColorProposed:
+            return (f"Proposed, not yet accepted: found {ds.Rows[irow].ProposedMailingWhy}.\n"
+                    f"It won't be uploaded unless you right-click and choose Accept Proposed Mailing Info.")
 
         # Otherwise the cell is pink: a problem with this specific value.
         row=ds.Rows[irow]
@@ -2229,7 +2294,18 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
         irow=event.GetRow()
         icol=event.GetCol()
 
+        # Typing over or erasing a proposed mailing does away with it. (Done first, since the grid reloads the cell.)
+        iMailing=self.Datasource.ColHeaderIndex("mailing")
+        if icol == iMailing and irow < self.Datasource.NumRows:
+            self.Datasource.Rows[irow].ProposedMailing=""
+            self.Datasource.Rows[irow].MailingRejected=True
+
         self._dataGrid.OnGridCellChanged(event)  # Pass event handling to WxDataGrid
+
+        # Any other change to an issue may change which mailing it was in
+        if iMailing != -1 and icol != iMailing:
+            self.ProposeMailings([self.Datasource.Rows[irow]])
+            self._dataGrid.RefreshWxGridFromDatasource(StartRow=irow, EndRow=irow)
 
         # If needed, queue the Delta
         if icol == 0 and self.Datasource.Rows[irow].IsNormalRow:
@@ -2313,10 +2389,12 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
             for mi in self.m_GridPopup.GetMenuItems():
                 mi.Enable(False)
             self.EnableViewingItems()
+            self.m_menuItemPopupAcceptMailings.Enable(len(self.SelectedProposedMailings()) > 0)     # (Whole rows may be selected)
             self.PopupMenu(self.m_GridPopup)
             return
 
         self.EnableViewingItems()
+        self.m_menuItemPopupAcceptMailings.Enable(len(self.SelectedProposedMailings()) > 0)
 
         if self._dataGrid.HasSelection():
             Enable("Copy")
@@ -2569,7 +2647,23 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
         self.RefreshWindow()
 
 
+    # Make the selected proposed mailings part of the page
+    def OnPopupAcceptMailings(self, event):
+        self.wxGrid.SaveEditControlValue()
+        iMailing=self.Datasource.ColHeaderIndex("mailing")
+        for row in self.SelectedProposedMailings():
+            row[iMailing]=row.ProposedMailing
+            row.ProposedMailing=""
+        self.RefreshWindow()
+
+
     def OnPopupEraseSelection(self, event):       
+        # Erasing a proposed mailing rejects it
+        top, left, bottom, right=self._dataGrid.LocateSelection()
+        if left <= self.Datasource.ColHeaderIndex("mailing") <= right:
+            for row in self.Datasource.Rows[top:bottom+1]:
+                row.ProposedMailing=""
+                row.MailingRejected=True
         self._dataGrid.OnPopupEraseSelection(event) # Pass event to WxDataGrid to handle
         self.RefreshWindow()
 
@@ -3339,15 +3433,15 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
         colname=self.Datasource.ColDefs[col].Name
         rows=self.Datasource.Rows
 
-        if all([(x[col] == "" or IsInt(x[col])) for x in rows]):
+        if colname.lower() == "mailing":
+            # An APA mailing column: sort by the mailing number (including the proposed ones)
+            rows.sort(key=lambda x: self.MailingSort(x[col] or x.ProposedMailing))
+        elif all([(x[col] == "" or IsInt(x[col])) for x in rows]):
             # A pure-integer column (e.g. Year, Pages): straight numeric sort
             rows.sort(key=lambda x: Int0(x[col]))
         elif all([(x[col] == "" or MonthNameToInt(x[col]) is not None) for x in rows]):
             # A month column: chronological, not alphabetical
             rows.sort(key=lambda x: ZeroIfNone(MonthNameToInt(x[col])))
-        elif colname.lower() == "mailing":
-            # An APA mailing column: sort by the mailing number
-            rows.sort(key=lambda x: self.MailingSort(x[col]))
         elif colname in ("WholeNum", "Whole", "Vol", "Volume", "Num", "Number"):
             # A (possibly messy) issue-number column: 102A, roman numerals, decimals, ...
             rows.sort(key=lambda x: SortMessyNumber(x[col]))
@@ -4256,6 +4350,16 @@ class FanzineIndexPage(GridDataSource):
     # keepUpdated keeps the page's "Updated" date (if it has one): for re-writing a page whose contents haven't changed.
     def PutFanzineIndexPage(self, root: str, url: str, keepUpdated: bool=False) -> bool:
 
+        # A Mailing column with nothing in it but proposed mailings isn't part of the page: write the page without it
+        iMailing=self.ColHeaderIndex("mailing")
+        if iMailing != -1 and any(row.ProposedMailing != "" for row in self.Rows) and all(row[iMailing].strip() == "" for row in self.Rows):
+            cdef=self.ColDefs[iMailing]
+            self.DeleteColumn(iMailing)
+            try:
+                return self.PutFanzineIndexPage(root, url, keepUpdated=keepUpdated)
+            finally:
+                self.InsertColumn2(iMailing, cdef)
+
         # Get the Fanzine Index Page template
         if not os.path.exists("Template - Fanzine Index Page.html"):
             LogError(f"PutFanzineIndexPage() can't find ';'Template - Fanzine Index Page.html' at {os.path.curdir}")
@@ -4621,6 +4725,28 @@ def KnownFanNames(parent: wx.Window|None=None) -> KnownNames|None:
                           f"Then restart FE. (This warning is shown once per session.)",
                           "Names list not found", wx.OK|wx.ICON_WARNING, parent=parent)
     return _knownFanNames
+
+
+# The lists of what was in each APA's mailings, from the files in the "APA listings" setting (None if there are none). They're
+# read when first needed.
+_apaListings: ApaListings|None=None
+_apaListingsRead: bool=False
+
+def KnownApaListings(parent: wx.Window|None=None) -> ApaListings|None:
+    global _apaListings, _apaListingsRead
+    if not _apaListingsRead:
+        _apaListingsRead=True
+        paths=Settings().Get("APA listings", [])
+        if len(paths) > 0:
+            _apaListings=ApaListings(paths, Settings().Get("apas"))
+            if _apaListings.Problems:
+                problems="\n".join(f"    {x}" for x in _apaListings.Problems)
+                LogError(f"KnownApaListings(): could not read these APA listings:\n{problems}")
+                wx.MessageBox(f"FE could not read these APA listings, so it won't propose any mailings from them:\n\n{problems}\n\n"
+                              f"To fix it, correct the 'APA listings' line in '{os.path.abspath('FanzinesEditor settings.txt')}' and "
+                              f"restart FE. (This warning is shown once per session.)",
+                              "APA listings not read", wx.OK|wx.ICON_WARNING, parent=parent)
+    return _apaListings
 
 
 # The fanzine issue's editors for its PDF's author and header, as "Ed 1, Ed 2": the people in the issue's own Editor cell

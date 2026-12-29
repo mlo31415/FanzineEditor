@@ -24,6 +24,12 @@ class FanzineIndexPageTableRow(GridDataRowClass):
         # True -> the row was added since the page was opened or last uploaded; its row number is tinted. Every row starts
         # out new: FanzineIndexPageWindow.MarkAsSaved() clears it on all the rows present at load and after each upload.
         self.IsNew: bool=True
+        # The APA mailing(s) found in the APA listings for a row whose Mailing cell is empty, until the user accepts it. It's
+        # kept here rather than in the cell, which stays empty, so that nothing tentative can be uploaded: the grid just
+        # shows it in the cell. (See FanzineIndexPageWindow.ProposeMailings())
+        self.ProposedMailing: str=""
+        self.ProposedMailingWhy: str=""     # Where it came from, for the tooltip
+        self.MailingRejected: bool=False    # True -> the user has erased or typed over this row's Mailing: propose nothing more
         if row is None:
             self._cells=[""]*len(self._tableColdefs)
         else:

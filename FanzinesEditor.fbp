@@ -3128,6 +3128,20 @@
           <property name="unchecked_bitmap"></property>
           <event name="OnMenuSelection">OnPopupPropagateEditor</event>
         </object>
+        <object class="wxMenuItem" expanded="false">
+          <property name="bitmap"></property>
+          <property name="checked">0</property>
+          <property name="enabled">1</property>
+          <property name="help">Make the selected proposed mailings (shown in yellow) part of the page.</property>
+          <property name="id">wxID_ANY</property>
+          <property name="kind">wxITEM_NORMAL</property>
+          <property name="label">Accept Proposed Mailing Info</property>
+          <property name="name">m_menuItemPopupAcceptMailings</property>
+          <property name="permission">none</property>
+          <property name="shortcut"></property>
+          <property name="unchecked_bitmap"></property>
+          <event name="OnMenuSelection">OnPopupAcceptMailings</event>
+        </object>
         <object class="separator" expanded="0">
         </object>
         <object class="wxMenuItem" expanded="false">

@@ -412,6 +412,9 @@ class FanzineIndexPageEditGen ( wx.Dialog ):
 		self.m_menuItemPopupPropagateEditor = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Propagate Editor", u"If there is an editors column and if editors have been specific for the whole run, replace all blank cells in the editors column with the series editors.", wx.ITEM_NORMAL )
 		self.m_GridPopup.Append( self.m_menuItemPopupPropagateEditor )
 
+		self.m_menuItemPopupAcceptMailings = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Accept Proposed Mailing Info", u"Make the selected proposed mailings (shown in yellow) part of the page.", wx.ITEM_NORMAL )
+		self.m_GridPopup.Append( self.m_menuItemPopupAcceptMailings )
+
 		self.m_GridPopup.AppendSeparator()
 
 		self.m_menuItemPopupMergeRows = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Merge Adjacent Rows", wx.EmptyString, wx.ITEM_NORMAL )
@@ -504,6 +507,7 @@ class FanzineIndexPageEditGen ( wx.Dialog ):
 		self.Bind( wx.EVT_MENU, self.OnPopupExtractEditor, id = self.m_menuItemPopupExtractEditor.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupParseDates, id = self.m_menuItemPopupParseDate.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupPropagateEditor, id = self.m_menuItemPopupPropagateEditor.GetId() )
+		self.Bind( wx.EVT_MENU, self.OnPopupAcceptMailings, id = self.m_menuItemPopupAcceptMailings.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupMergeRows, id = self.m_menuItemPopupMergeRows.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupReplace, id = self.m_menuItemPopupReplace.GetId() )
 		self.Bind( wx.EVT_MENU, self.OnPopupReplaceURL, id = self.m_menuItemPopupReplaceURL.GetId() )
@@ -672,6 +676,9 @@ class FanzineIndexPageEditGen ( wx.Dialog ):
 		event.Skip()
 
 	def OnPopupPropagateEditor( self, event ):
+		event.Skip()
+
+	def OnPopupAcceptMailings( self, event ):
 		event.Skip()
 
 	def OnPopupMergeRows( self, event ):
