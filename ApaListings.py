@@ -16,6 +16,7 @@ from __future__ import annotations
 # date fits the issue's.  Anything doubtful is left out: it's better to propose nothing than something wrong.
 
 import csv
+import os
 import re
 from collections import Counter
 
@@ -24,6 +25,9 @@ from FilenameParser import ApaSpellings
 from HelpersPackage import RemoveAccents
 from Log import Log
 
+
+# The columns every file must have
+gRequiredColumns=["title", "1st Editor", "apa", "mailing", "Mailing date"]
 
 # A mailing may come this many months before an issue's date (issues are sometimes dated late) or after it
 gMonthsBefore=4
@@ -100,20 +104,39 @@ def _IssueMonths(month: str, year: str) -> tuple[int, int]|None:
 
 class ApaListings:
     def __init__(self, paths: list[str], apas: list[str]|None) -> None:
-        self.Problems: list[str]=[]         # The files which couldn't be read, and why
+        self.Problems: list[str]=[]         # The files which couldn't be used: for each, its name, where it is and what's wrong
         self._listings: dict[tuple[str, str], list[ApaListing]]={}      # (title key, number key) -> what's listed under it
         self._mailingMonths: dict[str, dict[int, int]]={}               # APA -> mailing number -> its date in months
         spellings=ApaSpellings(apas)
         for path in paths:
             try:
                 self._Read(path, spellings)
-            except (OSError, UnicodeDecodeError, KeyError) as e:
-                self.Problems.append(f"{path}: "+(f"it has no '{e.args[0]}' column" if isinstance(e, KeyError) else str(e)))
+            except FileNotFoundError:
+                self._AddProblem(path, "There is no such file.")
+            except UnicodeDecodeError:
+                self._AddProblem(path, "It isn't a CSV file in UTF-8. (In Excel, save it as 'CSV UTF-8 (Comma delimited)'.)")
+            except OSError as e:
+                self._AddProblem(path, f"It can't be opened: {e.strerror}.")
+
+
+    def _AddProblem(self, path: str, problem: str) -> None:
+        folder, name=os.path.split(os.path.abspath(path))
+        self.Problems.append(f"File: {name}\nLocation: {folder}\n{problem}")
 
 
     def _Read(self, path: str, spellings: dict[str, str]) -> None:
         with open(path, encoding="utf-8-sig", newline="") as f:
-            rows=list(csv.DictReader(f))
+            reader=csv.DictReader(f, restval="")
+            columns=list(reader.fieldnames or [])
+            rows=list(reader)
+        missing=[col for col in gRequiredColumns if col not in columns]
+        if missing:
+            def Quoted(cols: list[str]) -> str:
+                return ", ".join(f'"{col}"' for col in cols) or "(none)"
+            self._AddProblem(path, f"Columns not found: {Quoted(missing)}\n"
+                                   f"Columns needed: {Quoted(gRequiredColumns)}\n"
+                                   f"Columns in the file's first line: {Quoted([col for col in columns if col.strip() != ''])}")
+            return
         dates: dict[tuple[str, str], Counter]={}        # (APA, mailing) -> the dates its rows give (None if blank), and how often
         for row in rows:
             mailing=row["mailing"].strip()

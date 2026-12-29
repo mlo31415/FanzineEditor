@@ -39,7 +39,7 @@ How old is updated=90
 {"apas" :["ANTSAPA", "ANZAPA", "APA-69", "APA-F", "APA-L", "APA-Q", "APA-RT", "APA-V", "Apa...Damned", "APA45|APA-45", "APA:NESFA", "APPLESAUCE", "CULT|The Cult", "EOD", "FAPA", "FHAPA", "FLAP", "FWD|FIDO", "IPSO", "KAPA", "LA'APA", "Minneapa", "N'APA", "OMPA", "PADS", "ROMPA", "SAPS", "SFPA", "Shadow FAPA", "Shadow SFPA", "Spinoff", "TAPS", "Turbo-APA", "VAPA", "WOOF"]}
 
 # Lists of what was in each mailing of an APA, one CSV file for each list. When a fanzine is opened or issues are added to it, FE
-# looks up the issues whose Mailing cell is empty, and proposes (in yellow) the mailings it finds. They aren't uploaded until
+# looks up the issues whose Mailing cell is empty, and proposes (in orange) the mailings it finds. They aren't uploaded until
 # they've been accepted. Each file needs the columns "title", "1st Editor", "apa", "mailing" and "Mailing date".
 # Write the paths with forward slashes. They may be complete, or relative to FE's own folder.
 {"APA listings": ["../The Great Index/Sources/ANZAPA/ANZAPA-Ortlieb-26.csv", "../The Great Index/Sources/SFPA/SFPA-26.csv"]}

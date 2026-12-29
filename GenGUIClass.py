@@ -412,7 +412,7 @@ class FanzineIndexPageEditGen ( wx.Dialog ):
 		self.m_menuItemPopupPropagateEditor = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Propagate Editor", u"If there is an editors column and if editors have been specific for the whole run, replace all blank cells in the editors column with the series editors.", wx.ITEM_NORMAL )
 		self.m_GridPopup.Append( self.m_menuItemPopupPropagateEditor )
 
-		self.m_menuItemPopupAcceptMailings = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Accept Proposed Mailing Info", u"Make the selected proposed mailings (shown in yellow) part of the page.", wx.ITEM_NORMAL )
+		self.m_menuItemPopupAcceptMailings = wx.MenuItem( self.m_GridPopup, wx.ID_ANY, u"Accept Proposed Mailing Info", u"Make the selected proposed mailings (shown in orange) part of the page.", wx.ITEM_NORMAL )
 		self.m_GridPopup.Append( self.m_menuItemPopupAcceptMailings )
 
 		self.m_GridPopup.AppendSeparator()

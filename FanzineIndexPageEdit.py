@@ -86,8 +86,8 @@ gColorMisordered=wx.Colour(255, 255, 200)   # Light yellow
 # Background color for a Display Text that may be a mis-spelled fanzine name (see _AnalyzeSpelling)
 gColorMisspelling=wx.Colour(230, 220, 245)   # Light purple
 
-# Background color for a Mailing which FE proposes from the APA listings, and the user has yet to accept
-gColorProposed=wx.Colour(255, 235, 80)   # Strong yellow, to be distinct from gColorMisordered
+# Text color for a Mailing which FE proposes from the APA listings, and the user has yet to accept
+gColorProposed=wx.Colour(225, 95, 0)   # Orange
 
 
 # Optimal string alignment distance (Damerau-Levenshtein where an adjacent transposition costs one edit).
@@ -987,7 +987,7 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
 
     #--------------------------
     # Look up the issues whose Mailing cell is empty in the APA listings, and propose what's found there: it's shown in the cell,
-    # in yellow, but isn't part of the page until the user accepts it (OnPopupAcceptMailings). If there's something to
+    # in orange, but isn't part of the page until the user accepts it (OnPopupAcceptMailings). If there's something to
     # propose and the page has no Mailing column, one is added just left of Notes.
     # By default all the rows are looked up. The caller must refresh the grid.
     def ProposeMailings(self, rows: list[FanzineIndexPageTableRow]|None=None) -> None:
@@ -2190,7 +2190,7 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
         # reloaded a cell.)
         if row.ProposedMailing != "" and icol == self.Datasource.ColHeaderIndex("mailing") and self.HasProposedMailing(row):
             self.wxGrid.SetCellValue(irow, icol, row.ProposedMailing)
-            self._dataGrid.SetCellBackgroundColor(irow, icol, gColorProposed)
+            self.wxGrid.SetCellTextColour(irow, icol, gColorProposed)
 
 
     #------------------
@@ -2211,7 +2211,7 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
         self._tooltipCell=(row, col)
 
         bg=grid.GetCellBackgroundColour(row, col)
-        if bg == Color.Pink or bg == gColorMisordered or bg == gColorMisspelling or bg == gColorProposed:
+        if bg == Color.Pink or bg == gColorMisordered or bg == gColorMisspelling or grid.GetCellTextColour(row, col) == gColorProposed:
             gw.SetToolTip(self.WhyIsCellColored(row, col) or "This cell has a problem that should be corrected.")
         else:
             gw.UnsetToolTip()
@@ -2229,6 +2229,14 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
         analysis=self._orderingAnalysis
         bg=self.wxGrid.GetCellBackgroundColour(irow, icol)
 
+        # An orange Mailing is a proposal (and its row may be out of order as well)
+        if self.wxGrid.GetCellTextColour(irow, icol) == gColorProposed:
+            why=(f"Proposed, not yet accepted: found {ds.Rows[irow].ProposedMailingWhy}.\n"
+                 f"It won't be uploaded unless you right-click and choose Accept Proposed Mailing Info.")
+            if ds.Rows[irow].MisorderedReason != "":
+                why+=f"\n\n{ds.Rows[irow].MisorderedReason}"
+            return why
+
         # A light-yellow cell only means the row is out of order -- the cell's own value is not the problem.
         # The reason is stored on the row itself, so it stays attached to the right row across moves.
         if bg == gColorMisordered:
@@ -2239,11 +2247,6 @@ class FanzineIndexPageWindow(FanzineIndexPageEditGen):
         # A light-purple Display Text cell is a suspected mis-spelled fanzine name.
         if bg == gColorMisspelling:
             return "Possible mis-spelling"
-
-        # A strong yellow Mailing cell is a proposal
-        if bg == gColorProposed:
-            return (f"Proposed, not yet accepted: found {ds.Rows[irow].ProposedMailingWhy}.\n"
-                    f"It won't be uploaded unless you right-click and choose Accept Proposed Mailing Info.")
 
         # Otherwise the cell is pink: a problem with this specific value.
         row=ds.Rows[irow]
@@ -4740,12 +4743,12 @@ def KnownApaListings(parent: wx.Window|None=None) -> ApaListings|None:
         if len(paths) > 0:
             _apaListings=ApaListings(paths, Settings().Get("apas"))
             if _apaListings.Problems:
-                problems="\n".join(f"    {x}" for x in _apaListings.Problems)
-                LogError(f"KnownApaListings(): could not read these APA listings:\n{problems}")
-                wx.MessageBox(f"FE could not read these APA listings, so it won't propose any mailings from them:\n\n{problems}\n\n"
-                              f"To fix it, correct the 'APA listings' line in '{os.path.abspath('FanzinesEditor settings.txt')}' and "
-                              f"restart FE. (This warning is shown once per session.)",
-                              "APA listings not read", wx.OK|wx.ICON_WARNING, parent=parent)
+                problems="\n\n".join(_apaListings.Problems)
+                LogError(f"KnownApaListings(): could not use these APA listings:\n{problems}")
+                wx.MessageBox(f"FE could not use these APA listings, so it won't propose any mailings from them:\n\n{problems}\n\n"
+                              f"To fix it, correct the file, or the 'APA listings' line in '{os.path.abspath('FanzinesEditor settings.txt')}', "
+                              f"and restart FE. (This warning is shown once per session.)",
+                              "Problem with APA listings", wx.OK|wx.ICON_WARNING, parent=parent)
     return _apaListings
 
 

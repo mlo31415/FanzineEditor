@@ -3132,7 +3132,7 @@
           <property name="bitmap"></property>
           <property name="checked">0</property>
           <property name="enabled">1</property>
-          <property name="help">Make the selected proposed mailings (shown in yellow) part of the page.</property>
+          <property name="help">Make the selected proposed mailings (shown in orange) part of the page.</property>
           <property name="id">wxID_ANY</property>
           <property name="kind">wxITEM_NORMAL</property>
           <property name="label">Accept Proposed Mailing Info</property>

@@ -2468,19 +2468,24 @@ def MatchingApaListings() -> None:
     bad=ApaCsv("bad.csv", [])
     open(bad, "w").write("title,apa\nBlob 1,SFPA\n")
     listings=ApaListings(["no such file.csv", bad, path], ["SFPA"])
-    R.Check(len(listings.Problems) == 2 and "'mailing' column" in listings.Problems[1] and listings.FindMailings("Blob 1", [], "", "", "", "Ken Gentry", "", "1961")[0] != "",
+    R.Check(len(listings.Problems) == 2 and "no such file.csv" in listings.Problems[0] and "There is no such file" in listings.Problems[0] and listings.FindMailings("Blob 1", [], "", "", "", "Ken Gentry", "", "1961")[0] != "",
             "a missing or unsuitable file is reported, and the others still used", str(listings.Problems))
+    R.Check(listings.Problems[1].splitlines() == ["File: bad.csv", f"Location: {os.path.abspath(TMP)}", 'Columns not found: "1st Editor", "mailing", "Mailing date"',
+                                                  'Columns needed: "title", "1st Editor", "apa", "mailing", "Mailing date"', 'Columns in the file\'s first line: "title", "apa"'],
+            "for missing columns: the file, where it is, which weren't found, which are needed, and which it has (mlo, 2026-12-29)", listings.Problems[1])
+    open(bad, "wb").write("title,1st Editor,apa,mailing,Mailing date\nCaf\u00e9 1,X,SFPA,1,Sep-61\n".encode("cp1252"))
+    R.Check("UTF-8" in ApaListings([bad], ["SFPA"]).Problems[0], "a file which isn't UTF-8 is reported, saying how to save it")
 
 
 def ProposedMailings() -> None:
-    R.Section("Proposed mailings: shown in yellow, and part of the page only once accepted (Edie, 2026-12-29)")
+    R.Section("Proposed mailings: shown in orange, and part of the page only once accepted (Edie, 2026-12-29)")
     def Headers(w) -> list[str]:
         return [CanonHeader(h) for h in w.Datasource.ColHeaders]
     def Row(w, text: str):
         return next(r for r in w.Datasource.Rows if r[1] == text)
-    def Shown(w, row) -> tuple[str, bool]:        # What the grid shows in the row's Mailing cell, and whether it's yellow
+    def Shown(w, row) -> tuple[str, bool]:        # What the grid shows in the row's Mailing cell, and whether it's orange
         irow, icol=w.Datasource.Rows.index(row), w.Datasource.ColHeaderIndex("mailing")
-        return w.wxGrid.GetCellValue(irow, icol), w.wxGrid.GetCellBackgroundColour(irow, icol) == FIP.gColorProposed
+        return w.wxGrid.GetCellValue(irow, icol), w.wxGrid.GetCellTextColour(irow, icol) == FIP.gColorProposed
     def InCell(w, row) -> str:
         return row[w.Datasource.ColHeaderIndex("mailing")]
     def Edit(w, row, icol: int, val: str) -> None:
@@ -2509,11 +2514,15 @@ def ProposedMailings() -> None:
         h=Headers(w)
         two, three, four, five=(Row(w, f"Apollo {i}") for i in (2, 3, 4, 5))
         R.Check("Mailing" in h and h.index("Mailing") == h.index("Notes")-1, "opening a page adds a Mailing column just left of Notes", str(h))
-        R.Check([Shown(w, r) for r in (two, three, four, five)] == [("FAPA 26", True), ("FAPA 27", True), ("FAPA 28", True), ("", False)], "what's found is shown in yellow",
+        R.Check([Shown(w, r) for r in (two, three, four, five)] == [("FAPA 26", True), ("FAPA 27", True), ("FAPA 28", True), ("", False)], "what's found is shown in orange",
                 str([Shown(w, r) for r in (two, three, four, five)]))
         R.Check(all(InCell(w, r) == "" for r in w.Datasource.Rows) and not w.NeedsSaving(), "but isn't in the page's data, and the page isn't changed")
         irow, icol=w.Datasource.Rows.index(two), w.Datasource.ColHeaderIndex("mailing")
         R.Check("'APOLLO 2' in FAPA 26" in w.WhyIsCellColored(irow, icol), "the tooltip says where it came from", w.WhyIsCellColored(irow, icol))
+
+        two.MisorderedReason="Out of order"
+        R.Check("'APOLLO 2' in FAPA 26" in w.WhyIsCellColored(irow, icol) and "Out of order" in w.WhyIsCellColored(irow, icol), "...and if the row's out of order, that too")
+        two.MisorderedReason=""
 
         w._dataGrid.MoveRows(irow, 1, irow+1)
         w._dataGrid.RefreshWxGridFromDatasource(StartRow=irow, EndRow=irow+1)
@@ -2532,9 +2541,9 @@ def ProposedMailings() -> None:
         icol=w.Datasource.ColHeaderIndex("mailing")     # (Tidy Up Columns removed some others)
         w.wxGrid.ClearSelection()
         R.Check(RightClick(w, w.Datasource.Rows.index(two), icol) and not RightClick(w, w.Datasource.Rows.index(five), icol) and not RightClick(w, w.Datasource.Rows.index(two), 1),
-                "Accept Proposed Mailing Info is offered on a yellow cell only")
+                "Accept Proposed Mailing Info is offered on an orange cell only")
         w.wxGrid.SelectBlock(w.Datasource.Rows.index(two), icol, w.Datasource.Rows.index(three), icol)
-        R.Check(RightClick(w, w.Datasource.Rows.index(two), icol), "...or on a selection with yellow cells in it")
+        R.Check(RightClick(w, w.Datasource.Rows.index(two), icol), "...or on a selection with orange cells in it")
         w.OnPopupAcceptMailings(None)
         R.Check((InCell(w, two), InCell(w, three), InCell(w, four)) == ("FAPA 26", "FAPA 27", "") and Shown(w, two) == ("FAPA 26", False) and Shown(w, four) == ("FAPA 28", True) and w.NeedsSaving(),
                 "accepting puts the selected ones, and only those, into the page")
